@@ -216,6 +216,19 @@
   .podium-row{display:flex; align-items:center; justify-content:space-between; padding:12px 16px;
               border-radius:12px; background:var(--surface2); border:1px solid var(--line); font-size:16px}
   .podium-row.first{border-color:var(--warn); background:linear-gradient(135deg,#332a14,var(--surface2)); font-weight:bold}
+  .teambtn{appearance:none; border:1px solid var(--line); border-radius:999px; padding:3px 10px;
+           font:inherit; font-size:11.5px; font-weight:bold; cursor:pointer}
+  .teambtn.teal{background:var(--you-dim); color:var(--you); border-color:var(--you)}
+  .teambtn.purple{background:var(--ai-dim); color:var(--ai); border-color:var(--ai)}
+  .teambtn:disabled{cursor:default; opacity:.85}
+  .teambanner{display:flex; gap:10px; justify-content:center; align-items:center; margin-bottom:10px; flex-wrap:wrap}
+  .teamscore{display:flex; align-items:center; gap:10px; padding:8px 16px; border-radius:12px;
+             background:var(--surface2); border:1px solid var(--line); font-weight:bold; font-size:15px}
+  .teamscore.teal{border-color:var(--you-dim)} .teamscore.teal .tn{color:var(--you); font-size:22px}
+  .teamscore.purple{border-color:var(--ai-dim)} .teamscore.purple .tn{color:var(--ai); font-size:22px}
+  .teamscore.active{box-shadow:0 0 0 2px var(--warn)}
+  .scoring-box{margin-top:14px; padding:12px 14px; border-radius:12px; background:#121220; border:1px solid var(--line); font-size:13px; color:var(--muted); line-height:1.55}
+  .scoring-box b{color:var(--text)}
 
   /* 3-word choice overlay */
   .mp-canvas-box{position:relative}
@@ -502,6 +515,13 @@
       <div class="mp-box" id="mpSettingsBox">
         <h3>⚙️ Party settings <span class="note" id="mpSettingsRole"></span></h3>
         <div class="grid" style="margin-top:8px">
+          <label class="fld" style="grid-column:1 / -1">Game mode
+            <select id="mpGameMode">
+              <option value="ffa" selected>⚔️ Free-for-All (best for 3+ players)</option>
+              <option value="coop">🤝 Co-op Team Score (great for 2 players / family)</option>
+              <option value="teams">🏆 Classic Teams — Teal vs. Purple (4+ players)</option>
+            </select>
+          </label>
           <label class="fld">Rounds / player
             <select id="mpRounds"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select>
           </label>
@@ -534,6 +554,7 @@
           </label>
           <p class="note" style="margin:6px 0 0">Model: uses your selected model from Solo setup (<span id="mpModelLabel"></span>). Guests never need a key.</p>
         </div>
+        <div class="scoring-box" id="mpScoringBox"></div>
       </div>
     </div>
 
@@ -545,6 +566,7 @@
 
   <!-- ONLINE MULTIPLAYER: LIVE STAGE -->
   <section id="mpStage" class="card panel hidden">
+    <div class="teambanner hidden" id="mpTeamBanner"></div>
     <div class="scorestrip" id="mpScoreStrip"></div>
     <div class="stagehead">
       <div>
@@ -622,13 +644,13 @@
 
   <!-- ONLINE MULTIPLAYER: GAME OVER -->
   <section id="mpOver" class="card panel hidden" style="text-align:center; padding:34px">
-    <div class="lbl" style="letter-spacing:2px; color:var(--muted)">PARTY FINAL STANDINGS</div>
+    <div class="lbl" id="mpOverSub" style="letter-spacing:2px; color:var(--muted)">PARTY FINAL STANDINGS</div>
     <h2 id="mpWinnerTitle" style="font-size:28px; margin:8px 0 4px">🏆 Winner!</h2>
     <div class="podium" id="mpPodium"></div>
     <div class="row" style="justify-content:center">
       <button class="btn primary hidden" id="mpPlayAgainBtn" type="button">Play again ↻</button>
-      <button class="btn hidden" id="mpBackLobbyBtn" type="button">Back to lobby</button>
-      <button class="btn ghost" id="mpOverLeaveBtn" type="button">Leave room</button>
+      <button class="btn hidden" id="mpBackLobbyBtn" type="button">Return to Lobby</button>
+      <button class="btn" id="mpOverLeaveBtn" type="button">Return to Home 🏠</button>
     </div>
     <p class="note" id="mpOverHint" style="margin-top:12px"></p>
   </section>
@@ -746,7 +768,10 @@
     <div class="lbl" style="letter-spacing:2px; color:var(--muted)">FINAL SCORE</div>
     <div class="final"><span style="color:var(--you)" id="finalYou">0</span> <span style="color:var(--muted)">–</span> <span style="color:var(--ai)" id="finalAI">0</span></div>
     <div class="winner" id="winnerText">—</div>
-    <button class="btn primary" id="againBtn" type="button">Play again ↻</button>
+    <div class="row" style="justify-content:center">
+      <button class="btn primary" id="againBtn" type="button">Play again ↻</button>
+      <button class="btn" id="soloHomeBtn" type="button">Return to Home 🏠</button>
+    </div>
   </section>
 
   <div class="footer">
@@ -2174,7 +2199,8 @@ async function startGame(){
   startRound();
 }
 $("startBtn").addEventListener("click", startGame);
-$("againBtn").addEventListener("click", ()=>{ document.body.classList.remove("in-play"); $("over").style.display="none"; $("setup").style.display="block"; });
+$("againBtn").addEventListener("click", startGame);
+$("soloHomeBtn").addEventListener("click", ()=>{ document.body.classList.remove("in-play"); $("over").style.display="none"; $("setup").style.display="block"; });
 $("apiKey").addEventListener("input", ()=>{
   $("setupHint").textContent = hasClaudeAccess() ? "" : "No key → AI-draws-only practice mode, library drawings only.";
 });
@@ -2642,6 +2668,7 @@ function pushMPSettings(){
   mpSend({
     t: "settings",
     settings: {
+      gameMode: $("mpGameMode").value,
       roundsPerPlayer: parseInt($("mpRounds").value, 10),
       secs: parseInt($("mpSecs").value, 10),
       diff: $("mpDiff").value,
@@ -2649,7 +2676,7 @@ function pushMPSettings(){
     }
   });
 }
-["mpRounds","mpSecs","mpDiff","mpAiMode"].forEach(id=> $(id).addEventListener("change", pushMPSettings));
+["mpGameMode","mpRounds","mpSecs","mpDiff","mpAiMode"].forEach(id=> $(id).addEventListener("change", pushMPSettings));
 $("mpStartBtn").addEventListener("click", ()=>{
   if(MP.state && MP.state.settings.aiMode === "both" && !hasClaudeAccess()){
     $("mpLobbyNote").textContent = MP.serverAI && MP.serverAIPinRequired
@@ -2777,7 +2804,7 @@ window.addEventListener("keydown", e=>{
 /* --- MP Guessing + Voice --- */
 function canIGuess(){
   const s = MP.state;
-  return !!(s && s.phase === "playing" && s.drawerId !== MP.pid && !s.guessedIds.includes(MP.pid));
+  return !!(s && s.phase === "playing" && s.drawerId !== MP.pid && s.canGuessRole !== false && !s.guessedIds.includes(MP.pid));
 }
 $("mpGuessForm").addEventListener("submit", e=>{
   e.preventDefault();
@@ -2958,11 +2985,25 @@ async function runHostAIDrawing(diff, turnToken){
   }
 }
 
+function scoringExplainerHtml(mode, activeCount){
+  if(mode === "coop"){
+    return '<b>📊 Co-op Scoring:</b> Everyone shares one team score! Every solved word earns <b>50 + seconds left</b> — draw clearly and guess fast together to rack up the highest team total.';
+  }
+  if(mode === "teams"){
+    return '<b>📊 Classic Teams (Teal vs. Purple):</b> Teams alternate drawing. Only the drawer’s teammates can guess while the other team watches live. A solve earns <b>50 + seconds left</b> for your team — faster guesses score bigger! Tap a team pill in the player list to switch teams.';
+  }
+  const tip = activeCount === 2
+    ? '<br><span style="color:var(--warn)">💡 Playing 1-on-1? Try <b>Co-op Team Score</b> (no sandbagging!) or add <b>Claude AI</b> for a 3-player race.</span>'
+    : '';
+  return '<b>📊 Free-for-All Scoring:</b> Guessers race for speed &amp; place (<b>1st: 50 + secs left</b>, <b>2nd: 35 + 0.7×secs</b>, <b>3rd+: 25 + 0.5×secs</b>). At turn end, the <b>drawer earns 1.1× the average guesser’s points × (% who guessed)</b> — so drawing fast &amp; clearly beats stalling!' + tip;
+}
+
 /* --- Render incoming multiplayer state --- */
 function renderMPState(s){
   MP.state = s;
   if(s.now) MP.clockOffset = Date.now() - s.now;
   const isHost = s.hostId === MP.pid;
+  const mode = (s.settings && s.settings.gameMode) || "ffa";
 
   if(s.phase === "lobby"){
     stopMPVoice(); stopHostAI(); cancelAnimationFrame(MP.timerRAF);
@@ -2983,19 +3024,36 @@ function renderMPState(s){
       if(p.id === s.hostId){ const b=document.createElement("span"); b.className="pbadge host"; b.textContent="👑 Host"; left.appendChild(b); }
       if(p.isAI){ const b=document.createElement("span"); b.className="pbadge ai"; b.textContent="🤖 AI"; left.appendChild(b); }
       row.appendChild(left);
+
+      const right = document.createElement("div");
+      right.style.display = "flex"; right.style.alignItems = "center"; right.style.gap = "6px";
+      if(mode === "teams"){
+        const tb = document.createElement("button");
+        tb.type = "button";
+        const tm = p.team === "purple" ? "purple" : "teal";
+        tb.className = "teambtn " + tm;
+        tb.textContent = tm === "purple" ? "Purple" : "Teal";
+        const canSwap = isHost || p.id === MP.pid;
+        tb.disabled = !canSwap;
+        tb.title = canSwap ? "Click to switch team" : "";
+        if(canSwap) tb.addEventListener("click", ()=> mpSend({ t:"setTeam", id:p.id, team: tm==="teal"?"purple":"teal" }));
+        right.appendChild(tb);
+      }
       if(isHost && !p.isAI && p.id !== MP.pid){
         const rm = document.createElement("button"); rm.className="btn small ghost"; rm.textContent="×"; rm.title="Remove player";
         rm.addEventListener("click", ()=> mpSend({ t:"removePlayer", id:p.id }));
-        row.appendChild(rm);
+        right.appendChild(rm);
       }
+      if(right.childNodes.length) row.appendChild(right);
       list.appendChild(row);
     });
 
+    $("mpGameMode").value = mode;
     $("mpRounds").value = String(s.settings.roundsPerPlayer);
     $("mpSecs").value = String(s.settings.secs);
     $("mpDiff").value = s.settings.diff;
     $("mpAiMode").value = s.settings.aiMode;
-    ["mpRounds","mpSecs","mpDiff","mpAiMode"].forEach(id=> $(id).disabled = !isHost);
+    ["mpGameMode","mpRounds","mpSecs","mpDiff","mpAiMode"].forEach(id=> $(id).disabled = !isHost);
     $("mpSettingsRole").textContent = isHost ? "(you control these)" : "(host controls these)";
 
     const needKey = isHost && s.settings.aiMode === "both";
@@ -3006,11 +3064,22 @@ function renderMPState(s){
       $("mpModelLabel").textContent = (sel.options[sel.selectedIndex] && sel.options[sel.selectedIndex].textContent) || sel.value;
     }
 
-    const activeCount = s.players.filter(p => p.isAI || p.connected).length;
+    const active = s.players.filter(p => p.isAI || p.connected);
+    const activeCount = active.length;
+    $("mpScoringBox").innerHTML = scoringExplainerHtml(mode, activeCount);
+
+    let canStart = activeCount >= 2;
+    let blockMsg = "Invite at least 1 friend — or turn on Claude AI — to start.";
+    if(mode === "teams"){
+      const tc = active.filter(p => p.team !== "purple").length;
+      const pc = active.filter(p => p.team === "purple").length;
+      canStart = tc >= 2 && pc >= 2;
+      if(!canStart) blockMsg = "Team mode needs at least 2 players on Teal (" + tc + ") and 2 on Purple (" + pc + ").";
+    }
     $("mpStartBtn").classList.toggle("hidden", !isHost);
-    $("mpStartBtn").disabled = activeCount < 2;
+    $("mpStartBtn").disabled = !canStart;
     $("mpLobbyNote").textContent = isHost
-      ? (activeCount < 2 ? "Invite at least 1 friend — or turn on Claude AI — to start." : "Ready to start with " + activeCount + " players!")
+      ? (!canStart ? blockMsg : "Ready to start with " + activeCount + " players!")
       : "Waiting for the host to start the game…";
     MP.lastPhase = "lobby";
     return;
@@ -3019,42 +3088,91 @@ function renderMPState(s){
   if(s.phase === "gameover"){
     stopMPVoice(); stopHostAI(); cancelAnimationFrame(MP.timerRAF);
     showMPScreen("over");
-    const sorted = s.players.slice().sort((a,b) => b.score - a.score);
-    const top = sorted[0];
-    const tied = top && sorted.filter(p => p.score === top.score).length > 1;
-    $("mpWinnerTitle").textContent = !top ? "Game over!" : tied ? "🤝 It’s a tie at " + top.score + " pts!" : ("🏆 " + top.name + " wins!");
     const pod = $("mpPodium"); pod.innerHTML = "";
-    const medals = ["🥇","🥈","🥉"];
-    sorted.forEach((p, idx)=>{
-      const r = document.createElement("div");
-      r.className = "podium-row" + (idx===0?" first":"");
-      r.innerHTML = '<span>' + (medals[idx] || ("#"+(idx+1))) + ' ' + p.name.replace(/</g,"&lt;") + (p.id===MP.pid?" (you)":"") + '</span><span style="color:var(--you)">' + p.score + ' pts</span>';
-      pod.appendChild(r);
-    });
+    const ts = s.teamScores || { teal:0, purple:0, coop:0 };
+    if(mode === "coop"){
+      $("mpOverSub").textContent = "CO-OP FINAL TEAM SCORE";
+      const total = ts.coop || 0;
+      const rank = total >= s.totalTurns * 90 ? "🎨 Sketch Legends!" : total >= s.totalTurns * 55 ? "⭐ Sharp Eyes!" : "✏️ Fun Warm-up!";
+      $("mpWinnerTitle").textContent = total + " pts — " + rank;
+      s.players.slice().sort((a,b) => (b.solves||0) - (a.solves||0)).forEach(p=>{
+        const r = document.createElement("div"); r.className = "podium-row";
+        r.innerHTML = '<span>' + p.name.replace(/</g,"&lt;") + (p.id===MP.pid?" (you)":"") + '</span><span style="color:var(--you)">' + (p.solves||0) + ' solved · ' + p.score + ' pts</span>';
+        pod.appendChild(r);
+      });
+    } else if(mode === "teams"){
+      $("mpOverSub").textContent = "TEAM FINAL SCORE";
+      const tPts = ts.teal || 0, pPts = ts.purple || 0;
+      $("mpWinnerTitle").textContent = tPts > pPts ? "🏆 Team Teal wins!" : pPts > tPts ? "🏆 Team Purple wins!" : "🤝 A dead heat!";
+      const teamsData = [
+        { key:"teal", label:"Team Teal", pts:tPts, color:"var(--you)" },
+        { key:"purple", label:"Team Purple", pts:pPts, color:"var(--ai)" },
+      ].sort((a,b)=> b.pts - a.pts);
+      teamsData.forEach((tm, idx)=>{
+        const members = s.players.filter(p => (p.team||"teal")===tm.key).map(p => p.name).join(", ");
+        const r = document.createElement("div"); r.className = "podium-row" + (idx===0?" first":"");
+        r.innerHTML = '<div><strong style="color:' + tm.color + '">' + tm.label + '</strong><div class="note" style="margin-top:2px">' + members.replace(/</g,"&lt;") + '</div></div><span style="color:' + tm.color + '; font-size:20px">' + tm.pts + ' pts</span>';
+        pod.appendChild(r);
+      });
+    } else {
+      $("mpOverSub").textContent = "PARTY FINAL STANDINGS";
+      const sorted = s.players.slice().sort((a,b) => b.score - a.score);
+      const top = sorted[0];
+      const tied = top && sorted.filter(p => p.score === top.score).length > 1;
+      $("mpWinnerTitle").textContent = !top ? "Game over!" : tied ? "🤝 It’s a tie at " + top.score + " pts!" : ("🏆 " + top.name + " wins!");
+      const medals = ["🥇","🥈","🥉"];
+      sorted.forEach((p, idx)=>{
+        const r = document.createElement("div");
+        r.className = "podium-row" + (idx===0?" first":"");
+        r.innerHTML = '<span>' + (medals[idx] || ("#"+(idx+1))) + ' ' + p.name.replace(/</g,"&lt;") + (p.id===MP.pid?" (you)":"") + '</span><span style="color:var(--you)">' + p.score + ' pts</span>';
+        pod.appendChild(r);
+      });
+    }
     $("mpPlayAgainBtn").classList.toggle("hidden", !isHost);
     $("mpBackLobbyBtn").classList.toggle("hidden", !isHost);
-    $("mpOverHint").textContent = isHost ? "Start another match or head back to the lobby to change settings." : "Waiting for the host to start a rematch…";
+    $("mpOverHint").textContent = isHost
+      ? "Play again right away, Return to Lobby to change mode/teams, or Return to Home."
+      : "Return to Home anytime — or wait for the host to start a rematch or return to the lobby.";
     if(MP.lastPhase !== "gameover") sndGood();
     MP.lastPhase = "gameover";
     return;
   }
 
-  // Playing / waiting_ai / reveal
+  // Playing / choosing / waiting_ai / reveal
   showMPScreen("stage");
   setTimeout(fitMPCanvas, 0);
+
+  // Team / Co-op banner
+  const tb = $("mpTeamBanner");
+  const ts = s.teamScores || { teal:0, purple:0, coop:0 };
+  if(mode === "coop"){
+    tb.classList.remove("hidden");
+    tb.innerHTML = '<div class="teamscore teal"><span>🤝 Team Co-op Score</span><span class="tn">' + (ts.coop||0) + '</span></div>';
+  } else if(mode === "teams"){
+    tb.classList.remove("hidden");
+    tb.innerHTML =
+      '<div class="teamscore teal' + (s.drawerTeam==="teal"?" active":"") + '"><span>Team Teal</span><span class="tn">' + (ts.teal||0) + '</span></div>' +
+      '<div class="teamscore purple' + (s.drawerTeam==="purple"?" active":"") + '"><span>Team Purple</span><span class="tn">' + (ts.purple||0) + '</span></div>';
+  } else {
+    tb.classList.add("hidden");
+  }
 
   // Score strip
   const strip = $("mpScoreStrip"); strip.innerHTML = "";
   s.players.forEach(p=>{
     const chip = document.createElement("div");
-    chip.className = "spchip" + (p.id===s.drawerId?" drawing":"") + (p.guessed?" guessed":"") + (p.isAI?" ai":"") + (!p.connected?" off":"");
+    const teamCls = mode === "teams" ? (p.team === "purple" ? " ai" : "") : (p.isAI ? " ai" : "");
+    chip.className = "spchip" + (p.id===s.drawerId?" drawing":"") + (p.guessed?" guessed":"") + teamCls + (!p.connected?" off":"");
     const icon = p.id===s.drawerId ? "✏️ " : p.guessed ? "✓ " : p.isAI ? "🤖 " : "";
-    chip.innerHTML = '<span>' + icon + p.name.replace(/</g,"&lt;") + '</span><span class="pts">' + p.score + '</span>';
+    const val = mode === "teams" ? (p.team==="purple" ? "Purple" : "Teal") : mode === "coop" ? ((p.solves||0) + "✓") : p.score;
+    chip.innerHTML = '<span>' + icon + p.name.replace(/</g,"&lt;") + '</span><span class="pts">' + val + '</span>';
     strip.appendChild(chip);
   });
 
   const isDrawer = s.drawerId === MP.pid && !s.drawerIsAI;
   const iGuessed = s.guessedIds.includes(MP.pid);
+  const watchingOtherTeam = mode === "teams" && !isDrawer && s.canGuessRole === false;
+  const drawerTeamLabel = s.drawerTeam === "purple" ? "Team Purple" : "Team Teal";
   $("mpTurnCounter").textContent = "Turn " + (s.turnIndex + 1) + " / " + Math.max(1, s.totalTurns);
 
   if(s.phase === "waiting_ai"){
@@ -3064,7 +3182,9 @@ function renderMPState(s){
   } else if(s.phase === "reveal"){
     $("mpRoleHeading").textContent = "✨ Round complete!";
   } else if(isDrawer){
-    $("mpRoleHeading").textContent = "🎨 Your turn to draw!";
+    $("mpRoleHeading").textContent = mode === "teams" ? ("🎨 Draw for " + drawerTeamLabel + "!") : "🎨 Your turn to draw!";
+  } else if(watchingOtherTeam){
+    $("mpRoleHeading").textContent = "👀 " + drawerTeamLabel + "’s turn (" + s.drawerName + " drawing)";
   } else if(s.drawerIsAI){
     $("mpRoleHeading").textContent = "🤖 Claude AI is drawing — guess it!";
   } else {
@@ -3131,7 +3251,7 @@ function renderMPState(s){
   const guessAllowed = canIGuess();
   $("mpGuessInput").disabled = !guessAllowed;
   $("mpGuessSubmit").disabled = !guessAllowed;
-  $("mpGuessInput").placeholder = isDrawer ? "You’re drawing!" : iGuessed ? "You nailed it! Waiting…" : s.phase === "choosing" ? "Choosing word…" : s.phase !== "playing" ? "Next turn soon…" : "Type your guess…";
+  $("mpGuessInput").placeholder = isDrawer ? "You’re drawing!" : watchingOtherTeam ? ("👀 " + drawerTeamLabel + "’s turn — watching live") : iGuessed ? "You nailed it! Waiting…" : s.phase === "choosing" ? "Choosing word…" : s.phase !== "playing" ? "Next turn soon…" : "Type your guess…";
   $("mpVoiceBtn").disabled = !SR || !guessAllowed;
   if(guessAllowed){ if(MP.voiceOn) startMPVoice(); } else { stopMPVoice(); }
 

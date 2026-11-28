@@ -271,8 +271,9 @@ function createRoom(code, hostId) {
     code,
     hostId,
     phase: 'lobby', // lobby | choosing | waiting_ai | playing | reveal | gameover
-    settings: { roundsPerPlayer: 2, secs: 75, diff: 'mixed', aiMode: 'off' },
-    players: [],
+    settings: { gameMode: 'ffa', roundsPerPlayer: 2, secs: 75, diff: 'mixed', aiMode: 'off' },
+    players: [],    // [{ id, name, token, score, solves, team, connected, isAI }]
+    teamScores: { teal: 0, purple: 0, coop: 0 },
     sockets: new Map(),
     usedWords: new Set(),
     turnOrder: [],
@@ -286,6 +287,7 @@ function createRoom(code, hostId) {
     improvised: false,
     endsAt: 0,
     guessedIds: new Set(),
+    turnGuesserPts: [], // [{ pid, pts }] for anti-sandbagging drawer calc
     strokes: [],
     activeStroke: null,
     lastReveal: null,
@@ -296,11 +298,23 @@ function createRoom(code, hostId) {
   };
 }
 
+function nextBalancedTeam(room) {
+  const teal = room.players.filter((p) => p.team === 'teal').length;
+  const purple = room.players.filter((p) => p.team === 'purple').length;
+  return teal <= purple ? 'teal' : 'purple';
+}
+
+function ensureTeamsBalanced(room) {
+  for (const p of room.players) {
+    if (p.team !== 'teal' && p.team !== 'purple') p.team = nextBalancedTeam(room);
+  }
+}
+
 function syncAIPlayer(room) {
   const want = room.settings.aiMode !== 'off';
   const idx = room.players.findIndex((p) => p.isAI);
   if (want && idx < 0) {
-    room.players.push({ id: 'claude-ai', name: 'Claude AI', token: null, score: 0, connected: true, isAI: true });
+    room.players.push({ id: 'claude-ai', name: 'Claude AI', token: null, score: 0, solves: 0, team: nextBalancedTeam(room), connected: true, isAI: true });
   } else if (!want && idx >= 0) {
     room.players.splice(idx, 1);
   }
@@ -316,21 +330,27 @@ function ensureHost(room) {
 function roomView(room, pid) {
   const isDrawer = pid && pid === room.drawerId;
   const drawer = room.players.find((p) => p.id === room.drawerId);
+  const me = room.players.find((p) => p.id === pid);
+  const canGuessRole = !isDrawer && (room.settings.gameMode !== 'teams' || (me && drawer && me.team === drawer.team));
   const revealWord = room.phase === 'reveal' || room.phase === 'gameover' || isDrawer || room.guessedIds.has(pid);
   return {
     code: room.code,
     phase: room.phase,
     hostId: room.hostId,
     settings: room.settings,
+    teamScores: room.teamScores,
     players: room.players.map((p) => ({
-      id: p.id, name: p.name, score: p.score, connected: p.connected, isAI: !!p.isAI,
+      id: p.id, name: p.name, score: p.score, solves: p.solves || 0, team: p.team || 'teal',
+      connected: p.connected, isAI: !!p.isAI,
       guessed: room.guessedIds.has(p.id),
     })),
     turnIndex: room.turnIndex,
     totalTurns: room.turnOrder.length,
     drawerId: room.drawerId,
     drawerName: drawer ? drawer.name : '',
+    drawerTeam: drawer ? drawer.team : null,
     drawerIsAI: !!(drawer && drawer.isAI),
+    canGuessRole,
     choices: (room.phase === 'choosing' && isDrawer) ? room.choices : null,
     maskedWord: room.word ? maskWord(room.word) : '',
     secretWord: revealWord ? room.word : null,
@@ -393,9 +413,11 @@ function pickWordChoices(room) {
 }
 
 function guesserIds(room) {
+  const drawer = room.players.find((p) => p.id === room.drawerId);
   return room.players
     .filter((p) => {
       if (p.id === room.drawerId) return false;
+      if (room.settings.gameMode === 'teams' && drawer && p.team !== drawer.team) return false;
       if (p.isAI) return room.settings.aiMode === 'both';
       return p.connected;
     })
@@ -404,14 +426,30 @@ function guesserIds(room) {
 
 function startGame(room) {
   syncAIPlayer(room);
+  ensureTeamsBalanced(room);
   const active = room.players.filter((p) => p.isAI || p.connected);
   if (active.length < 2) throw new Error('Need at least 2 players (or turn on Claude AI) to start.');
   clearTimeout(room.timer); clearTimeout(room.nextTimer);
   room.usedWords.clear();
-  for (const p of room.players) p.score = 0;
+  room.teamScores = { teal: 0, purple: 0, coop: 0 };
+  for (const p of room.players) { p.score = 0; p.solves = 0; }
   room.turnOrder = [];
-  for (let r = 0; r < room.settings.roundsPerPlayer; r++) {
-    for (const p of active) room.turnOrder.push(p.id);
+
+  if (room.settings.gameMode === 'teams') {
+    const teal = active.filter((p) => p.team === 'teal');
+    const purple = active.filter((p) => p.team === 'purple');
+    if (teal.length < 2 || purple.length < 2) {
+      throw new Error('Team mode needs at least 2 players on Team Teal and 2 on Team Purple.');
+    }
+    const perTeam = Math.max(teal.length, purple.length) * room.settings.roundsPerPlayer;
+    for (let i = 0; i < perTeam; i++) {
+      room.turnOrder.push(teal[i % teal.length].id);
+      room.turnOrder.push(purple[i % purple.length].id);
+    }
+  } else {
+    for (let r = 0; r < room.settings.roundsPerPlayer; r++) {
+      for (const p of active) room.turnOrder.push(p.id);
+    }
   }
   room.turnIndex = 0;
   bump('games');
@@ -438,6 +476,7 @@ function startTurn(room) {
   room.drawerId = room.turnOrder[room.turnIndex];
   const drawer = room.players.find((p) => p.id === room.drawerId);
   room.guessedIds = new Set();
+  room.turnGuesserPts = [];
   room.strokes = [];
   room.activeStroke = null;
   room.lastReveal = null;
@@ -504,12 +543,27 @@ function scheduleTurnEnd(room) {
 function endTurn(room, reason) {
   if (!['choosing', 'playing', 'waiting_ai'].includes(room.phase)) return;
   clearTimeout(room.timer); clearTimeout(room.nextTimer);
+
+  // Free-for-All anti-sandbagging drawer payout:
+  // Rewards drawing fast & clearly by paying slightly MORE than the average guesser in 3+ player games.
+  let drawerPts = 0;
+  const drawer = room.players.find((p) => p.id === room.drawerId);
+  if (room.settings.gameMode === 'ffa' && drawer && room.turnGuesserPts.length > 0) {
+    const expected = Math.max(room.turnGuesserPts.length, guesserIds(room).length);
+    const solved = room.turnGuesserPts.length;
+    const avgPts = room.turnGuesserPts.reduce((a, b) => a + b.pts, 0) / solved;
+    const mult = expected >= 2 ? 1.1 : 0.85;
+    drawerPts = Math.round(avgPts * (solved / expected) * mult);
+    drawer.score += drawerPts;
+    broadcastFeed(room, 'hit', drawer.name, `🎨 ${drawer.name} (drawer) +${drawerPts} (${solved}/${expected} guessed · avg ${Math.round(avgPts)})`, drawerPts);
+  }
+
   room.phase = 'reveal';
   room.endsAt = 0;
   room.choices = [];
-  room.lastReveal = { word: room.word, reason, improvised: room.improvised };
+  room.lastReveal = { word: room.word, reason, improvised: room.improvised, drawerPts };
   const label = room.word ? `“${room.word}”` : 'that turn';
-  if (reason === 'all') broadcastFeed(room, 'hit', '', `Everyone guessed ${label}!`);
+  if (reason === 'all') broadcastFeed(room, 'hit', '', room.settings.gameMode === 'ffa' ? `Everyone guessed ${label}!` : `Solved! It was ${label}!`);
   else if (reason === 'skip') broadcastFeed(room, 'sys', '', `Turn skipped${room.word ? ' — the word was ' + label : ''}.`);
   else broadcastFeed(room, 'sys', '', `Time’s up! The word was ${label}.`);
   if (room.improvised) broadcastFeed(room, 'sys', '', '✨ Claude improvised this drawing.');
@@ -527,18 +581,48 @@ function handleGuess(room, guesserId, text, isAI) {
   if (room.phase !== 'playing') return;
   if (guesserId === room.drawerId || room.guessedIds.has(guesserId)) return;
   const player = room.players.find((p) => p.id === guesserId);
+  const drawer = room.players.find((p) => p.id === room.drawerId);
   if (!player) return;
+  if (room.settings.gameMode === 'teams' && drawer && player.team !== drawer.team) return;
   const clean = String(text || '').trim().slice(0, 80);
   if (!clean) return;
 
   if (room.answers.some((a) => matches(clean, a))) {
     room.guessedIds.add(guesserId);
     const secsLeft = Math.max(0, Math.round((room.endsAt - Date.now()) / 1000));
-    const pts = 50 + secsLeft;
+    player.solves = (player.solves || 0) + 1;
+
+    if (room.settings.gameMode === 'coop') {
+      const pts = 50 + secsLeft;
+      room.teamScores.coop += pts;
+      player.score += pts;
+      broadcastFeed(room, 'hit', player.name, `✓ ${player.name} nailed it! Team +${pts} (50 + ${secsLeft}s speed)`, pts);
+      broadcastState(room);
+      endTurn(room, 'all');
+      return;
+    }
+
+    if (room.settings.gameMode === 'teams') {
+      const pts = 50 + secsLeft;
+      const team = drawer ? drawer.team : player.team;
+      const teamLabel = team === 'purple' ? 'Team Purple' : 'Team Teal';
+      room.teamScores[team] = (room.teamScores[team] || 0) + pts;
+      player.score += pts;
+      broadcastFeed(room, 'hit', player.name, `✓ ${player.name} got it for ${teamLabel}! +${pts} (50 + ${secsLeft}s speed)`, pts);
+      broadcastState(room);
+      endTurn(room, 'all');
+      return;
+    }
+
+    // Free-for-All: steep place + speed bonus (1st: 50+s, 2nd: 35+0.7s, 3rd+: 25+0.5s)
+    const place = room.guessedIds.size;
+    let pts, placeLabel;
+    if (place === 1) { pts = 50 + secsLeft; placeLabel = '1st'; }
+    else if (place === 2) { pts = 35 + Math.round(secsLeft * 0.7); placeLabel = '2nd'; }
+    else { pts = 25 + Math.round(secsLeft * 0.5); placeLabel = `${place}th`; }
     player.score += pts;
-    const drawer = room.players.find((p) => p.id === room.drawerId);
-    if (drawer) drawer.score += room.guessedIds.size === 1 ? 25 : 10;
-    broadcastFeed(room, 'hit', player.name, `✓ ${player.name} guessed it! (+${pts})`, pts);
+    room.turnGuesserPts.push({ pid: guesserId, pts });
+    broadcastFeed(room, 'hit', player.name, `✓ ${player.name} guessed it! +${pts} (${placeLabel} · ${secsLeft}s left)`, pts);
     broadcastState(room);
     const expected = guesserIds(room);
     if (expected.length > 0 && expected.every((id) => room.guessedIds.has(id))) {
@@ -715,7 +799,7 @@ function handleMsg(ws, m) {
       const code = newCode();
       const pid = uid(), token = uid();
       const room = createRoom(code, pid);
-      room.players.push({ id: pid, name, token, score: 0, connected: true, isAI: false });
+      room.players.push({ id: pid, name, token, score: 0, solves: 0, team: 'teal', connected: true, isAI: false });
       rooms.set(code, room);
       joinSocket(ws, room, pid, token);
       bump('rooms'); bump('joins'); notePeaks();
@@ -746,7 +830,7 @@ function handleMsg(ws, m) {
       if (humans.length >= 8) throw new Error('Room is full (8 players max).');
       if (room.players.some((x) => x.name.toLowerCase() === name.toLowerCase())) throw new Error('That name is already taken in this room.');
       const pid = uid(), token = uid();
-      room.players.push({ id: pid, name, token, score: 0, connected: true, isAI: false });
+      room.players.push({ id: pid, name, token, score: 0, solves: 0, team: nextBalancedTeam(room), connected: true, isAI: false });
       if (['choosing', 'playing', 'reveal', 'waiting_ai'].includes(room.phase)) {
         room.turnOrder.push(pid);
       }
@@ -761,11 +845,24 @@ function handleMsg(ws, m) {
       const room = requireHost(ws);
       if (room.phase !== 'lobby') throw new Error('Settings can only be changed in the lobby.');
       const s = room.settings, i = m.settings || {};
+      if (['ffa', 'coop', 'teams'].includes(i.gameMode)) s.gameMode = i.gameMode;
       if ([1, 2, 3].includes(+i.roundsPerPlayer)) s.roundsPerPlayer = +i.roundsPerPlayer;
       if ([45, 60, 75, 90].includes(+i.secs)) s.secs = +i.secs;
       if (['easy', 'medium', 'hard', 'mixed'].includes(i.diff)) s.diff = i.diff;
       if (['off', 'draw', 'both'].includes(i.aiMode)) s.aiMode = i.aiMode;
       syncAIPlayer(room);
+      ensureTeamsBalanced(room);
+      broadcastState(room);
+      break;
+    }
+    case 'setTeam': {
+      const room = requireRoom(ws);
+      if (room.phase !== 'lobby') throw new Error('Teams can only be changed in the lobby.');
+      const targetId = m.id || ws.pid;
+      if (targetId !== ws.pid && room.hostId !== ws.pid) throw new Error('Only the host can move other players.');
+      const p = room.players.find((x) => x.id === targetId);
+      if (!p) return;
+      p.team = m.team === 'purple' ? 'purple' : m.team === 'teal' ? 'teal' : (p.team === 'teal' ? 'purple' : 'teal');
       broadcastState(room);
       break;
     }

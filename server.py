@@ -342,8 +342,9 @@ class Room:
         self.code = code
         self.host_id = host_id
         self.phase = "lobby"
-        self.settings = {"roundsPerPlayer": 2, "secs": 75, "diff": "mixed", "aiMode": "off"}
+        self.settings = {"gameMode": "ffa", "roundsPerPlayer": 2, "secs": 75, "diff": "mixed", "aiMode": "off"}
         self.players = []
+        self.team_scores = {"teal": 0, "purple": 0, "coop": 0}
         self.sockets = {}
         self.used_words = set()
         self.turn_order = []
@@ -357,6 +358,7 @@ class Room:
         self.improvised = False
         self.ends_at = 0
         self.guessed_ids = set()
+        self.turn_guesser_pts = []
         self.strokes = []
         self.active_stroke = None
         self.last_reveal = None
@@ -365,11 +367,21 @@ class Room:
         self.reaper_handle = None
         self.lobby_reapers = {}
 
+def next_balanced_team(room):
+    teal = sum(1 for p in room.players if p.get("team") == "teal")
+    purple = sum(1 for p in room.players if p.get("team") == "purple")
+    return "teal" if teal <= purple else "purple"
+
+def ensure_teams_balanced(room):
+    for p in room.players:
+        if p.get("team") not in ("teal", "purple"):
+            p["team"] = next_balanced_team(room)
+
 def sync_ai_player(room):
     want = room.settings["aiMode"] != "off"
     idx = next((i for i, p in enumerate(room.players) if p["isAI"]), -1)
     if want and idx < 0:
-        room.players.append({"id": "claude-ai", "name": "Claude AI", "token": None, "score": 0, "connected": True, "isAI": True})
+        room.players.append({"id": "claude-ai", "name": "Claude AI", "token": None, "score": 0, "solves": 0, "team": next_balanced_team(room), "connected": True, "isAI": True})
     elif not want and idx >= 0:
         room.players.pop(idx)
 
@@ -381,21 +393,26 @@ def ensure_host(room):
 def room_view(room, pid):
     is_drawer = bool(pid and pid == room.drawer_id)
     drawer = next((p for p in room.players if p["id"] == room.drawer_id), None)
+    me = next((p for p in room.players if p["id"] == pid), None)
+    can_guess_role = (not is_drawer) and (room.settings["gameMode"] != "teams" or bool(me and drawer and me.get("team") == drawer.get("team")))
     reveal_word = room.phase in ("reveal", "gameover") or is_drawer or (pid in room.guessed_ids)
     return {
         "code": room.code,
         "phase": room.phase,
         "hostId": room.host_id,
         "settings": room.settings,
+        "teamScores": room.team_scores,
         "players": [
-            {"id": p["id"], "name": p["name"], "score": p["score"], "connected": p["connected"], "isAI": bool(p["isAI"]), "guessed": p["id"] in room.guessed_ids}
+            {"id": p["id"], "name": p["name"], "score": p["score"], "solves": p.get("solves", 0), "team": p.get("team", "teal"), "connected": p["connected"], "isAI": bool(p["isAI"]), "guessed": p["id"] in room.guessed_ids}
             for p in room.players
         ],
         "turnIndex": room.turn_index,
         "totalTurns": len(room.turn_order),
         "drawerId": room.drawer_id,
         "drawerName": drawer["name"] if drawer else "",
+        "drawerTeam": drawer.get("team") if drawer else None,
         "drawerIsAI": bool(drawer and drawer["isAI"]),
+        "canGuessRole": can_guess_role,
         "choices": room.choices if (room.phase == "choosing" and is_drawer) else None,
         "maskedWord": mask_word(room.word) if room.word else "",
         "secretWord": room.word if reveal_word else None,
@@ -444,9 +461,11 @@ def pick_word_choices(room):
     return chosen or [{"word": "house", "diff": "easy"}]
 
 def guesser_ids(room):
+    drawer = next((p for p in room.players if p["id"] == room.drawer_id), None)
     out = []
     for p in room.players:
         if p["id"] == room.drawer_id: continue
+        if room.settings["gameMode"] == "teams" and drawer and p.get("team") != drawer.get("team"): continue
         if p["isAI"]:
             if room.settings["aiMode"] == "both": out.append(p["id"])
         elif p["connected"]:
@@ -458,14 +477,27 @@ def cancel_handle(h):
 
 def start_game(room):
     sync_ai_player(room)
+    ensure_teams_balanced(room)
     active = [p for p in room.players if p["isAI"] or p["connected"]]
     if len(active) < 2: raise ValueError("Need at least 2 players (or turn on Claude AI) to start.")
     cancel_handle(room.timer_handle); cancel_handle(room.next_handle)
     room.used_words.clear()
-    for p in room.players: p["score"] = 0
+    room.team_scores = {"teal": 0, "purple": 0, "coop": 0}
+    for p in room.players:
+        p["score"] = 0; p["solves"] = 0
     room.turn_order = []
-    for _ in range(room.settings["roundsPerPlayer"]):
-        for p in active: room.turn_order.append(p["id"])
+    if room.settings["gameMode"] == "teams":
+        teal = [p for p in active if p.get("team") == "teal"]
+        purple = [p for p in active if p.get("team") == "purple"]
+        if len(teal) < 2 or len(purple) < 2:
+            raise ValueError("Team mode needs at least 2 players on Team Teal and 2 on Team Purple.")
+        per_team = max(len(teal), len(purple)) * room.settings["roundsPerPlayer"]
+        for i in range(per_team):
+            room.turn_order.append(teal[i % len(teal)]["id"])
+            room.turn_order.append(purple[i % len(purple)]["id"])
+    else:
+        for _ in range(room.settings["roundsPerPlayer"]):
+            for p in active: room.turn_order.append(p["id"])
     room.turn_index = 0
     bump("games")
     start_turn(room)
@@ -486,7 +518,7 @@ def start_turn(room):
     room.turn_token += 1
     room.drawer_id = room.turn_order[room.turn_index]
     drawer = next(p for p in room.players if p["id"] == room.drawer_id)
-    room.guessed_ids = set(); room.strokes = []; room.active_stroke = None
+    room.guessed_ids = set(); room.turn_guesser_pts = []; room.strokes = []; room.active_stroke = None
     room.last_reveal = None; room.improvised = False; room.choices = []; room.word = ""; room.answers = []
     bump("turns")
     for ws in list(room.sockets.values()): ws.send_json({"t": "canvasSync", "strokes": []})
@@ -542,10 +574,22 @@ def schedule_turn_end(room):
 def end_turn(room, reason):
     if room.phase not in ("choosing", "playing", "waiting_ai"): return
     cancel_handle(room.timer_handle); cancel_handle(room.next_handle)
+
+    drawer_pts = 0
+    drawer = next((p for p in room.players if p["id"] == room.drawer_id), None)
+    if room.settings["gameMode"] == "ffa" and drawer and room.turn_guesser_pts:
+        expected = max(len(room.turn_guesser_pts), len(guesser_ids(room)))
+        solved = len(room.turn_guesser_pts)
+        avg_pts = sum(x["pts"] for x in room.turn_guesser_pts) / solved
+        mult = 1.1 if expected >= 2 else 0.85
+        drawer_pts = round(avg_pts * (solved / expected) * mult)
+        drawer["score"] += drawer_pts
+        broadcast_feed(room, "hit", drawer["name"], f"🎨 {drawer['name']} (drawer) +{drawer_pts} ({solved}/{expected} guessed · avg {round(avg_pts)})", drawer_pts)
+
     room.phase = "reveal"; room.ends_at = 0; room.choices = []
-    room.last_reveal = {"word": room.word, "reason": reason, "improvised": room.improvised}
+    room.last_reveal = {"word": room.word, "reason": reason, "improvised": room.improvised, "drawerPts": drawer_pts}
     label = f"“{room.word}”" if room.word else "that turn"
-    if reason == "all": broadcast_feed(room, "hit", "", f"Everyone guessed {label}!")
+    if reason == "all": broadcast_feed(room, "hit", "", f"Everyone guessed {label}!" if room.settings["gameMode"] == "ffa" else f"Solved! It was {label}!")
     elif reason == "skip": broadcast_feed(room, "sys", "", f"Turn skipped{(' — the word was ' + label) if room.word else ''}.")
     else: broadcast_feed(room, "sys", "", f"Time’s up! The word was {label}.")
     if room.improvised: broadcast_feed(room, "sys", "", "✨ Claude improvised this drawing.")
@@ -562,18 +606,44 @@ def handle_guess(room, guesser_id, text, is_ai):
     if room.phase != "playing": return
     if guesser_id == room.drawer_id or guesser_id in room.guessed_ids: return
     player = next((p for p in room.players if p["id"] == guesser_id), None)
+    drawer = next((p for p in room.players if p["id"] == room.drawer_id), None)
     if not player: return
+    if room.settings["gameMode"] == "teams" and drawer and player.get("team") != drawer.get("team"): return
     clean = str(text or "").strip()[:80]
     if not clean: return
 
     if any(matches(clean, a) for a in room.answers):
         room.guessed_ids.add(guesser_id)
         secs_left = max(0, round((room.ends_at - int(time.time() * 1000)) / 1000.0))
-        pts = 50 + secs_left
+        player["solves"] = player.get("solves", 0) + 1
+
+        if room.settings["gameMode"] == "coop":
+            pts = 50 + secs_left
+            room.team_scores["coop"] += pts
+            player["score"] += pts
+            broadcast_feed(room, "hit", player["name"], f"✓ {player['name']} nailed it! Team +{pts} (50 + {secs_left}s speed)", pts)
+            broadcast_state(room)
+            end_turn(room, "all")
+            return
+
+        if room.settings["gameMode"] == "teams":
+            pts = 50 + secs_left
+            team = drawer.get("team") if drawer else player.get("team", "teal")
+            team_label = "Team Purple" if team == "purple" else "Team Teal"
+            room.team_scores[team] = room.team_scores.get(team, 0) + pts
+            player["score"] += pts
+            broadcast_feed(room, "hit", player["name"], f"✓ {player['name']} got it for {team_label}! +{pts} (50 + {secs_left}s speed)", pts)
+            broadcast_state(room)
+            end_turn(room, "all")
+            return
+
+        place = len(room.guessed_ids)
+        if place == 1: pts, plbl = 50 + secs_left, "1st"
+        elif place == 2: pts, plbl = 35 + round(secs_left * 0.7), "2nd"
+        else: pts, plbl = 25 + round(secs_left * 0.5), f"{place}th"
         player["score"] += pts
-        drawer = next((p for p in room.players if p["id"] == room.drawer_id), None)
-        if drawer: drawer["score"] += 25 if len(room.guessed_ids) == 1 else 10
-        broadcast_feed(room, "hit", player["name"], f"✓ {player['name']} guessed it! (+{pts})", pts)
+        room.turn_guesser_pts.append({"pid": guesser_id, "pts": pts})
+        broadcast_feed(room, "hit", player["name"], f"✓ {player['name']} guessed it! +{pts} ({plbl} · {secs_left}s left)", pts)
         broadcast_state(room)
         expected = guesser_ids(room)
         if expected and all(gid in room.guessed_ids for gid in expected):
@@ -619,7 +689,7 @@ def handle_msg(ws, m):
         name = clean_name(m.get("name"))
         code = new_code(); pid, token = uid(), uid()
         room = Room(code, pid)
-        room.players.append({"id": pid, "name": name, "token": token, "score": 0, "connected": True, "isAI": False})
+        room.players.append({"id": pid, "name": name, "token": token, "score": 0, "solves": 0, "team": "teal", "connected": True, "isAI": False})
         rooms[code] = room
         join_socket(ws, room, pid, token)
         bump("rooms"); bump("joins"); note_peaks()
@@ -646,7 +716,7 @@ def handle_msg(ws, m):
         if len([x for x in room.players if not x["isAI"]]) >= 8: raise ValueError("Room is full (8 players max).")
         if any(x["name"].lower() == name.lower() for x in room.players): raise ValueError("That name is already taken in this room.")
         pid, token = uid(), uid()
-        room.players.append({"id": pid, "name": name, "token": token, "score": 0, "connected": True, "isAI": False})
+        room.players.append({"id": pid, "name": name, "token": token, "score": 0, "solves": 0, "team": next_balanced_team(room), "connected": True, "isAI": False})
         if room.phase in ("choosing", "playing", "reveal", "waiting_ai"): room.turn_order.append(pid)
         ensure_host(room)
         join_socket(ws, room, pid, token)
@@ -658,11 +728,22 @@ def handle_msg(ws, m):
         room = require_host(ws)
         if room.phase != "lobby": raise ValueError("Settings can only be changed in the lobby.")
         s = room.settings; i = m.get("settings") or {}
+        if i.get("gameMode") in ("ffa", "coop", "teams"): s["gameMode"] = i["gameMode"]
         if i.get("roundsPerPlayer") in (1, 2, 3): s["roundsPerPlayer"] = int(i["roundsPerPlayer"])
         if i.get("secs") in (45, 60, 75, 90): s["secs"] = int(i["secs"])
         if i.get("diff") in ("easy", "medium", "hard", "mixed"): s["diff"] = i["diff"]
         if i.get("aiMode") in ("off", "draw", "both"): s["aiMode"] = i["aiMode"]
-        sync_ai_player(room); broadcast_state(room)
+        sync_ai_player(room); ensure_teams_balanced(room); broadcast_state(room)
+    elif t == "setTeam":
+        room = require_room(ws)
+        if room.phase != "lobby": raise ValueError("Teams can only be changed in the lobby.")
+        tid = m.get("id") or ws.pid
+        if tid != ws.pid and room.host_id != ws.pid: raise ValueError("Only the host can move other players.")
+        p = next((x for x in room.players if x["id"] == tid), None)
+        if not p: return
+        tm = m.get("team")
+        p["team"] = tm if tm in ("teal", "purple") else ("purple" if p.get("team") == "teal" else "teal")
+        broadcast_state(room)
     elif t == "removePlayer":
         room = require_host(ws)
         if room.phase != "lobby": raise ValueError("Players can only be removed in the lobby.")
