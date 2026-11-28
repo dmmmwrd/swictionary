@@ -1,0 +1,3235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no" />
+<meta name="theme-color" content="#0f0f1a" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Swictionary" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f0f1a' stroke='%232dd4bf' stroke-width='3'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='%232dd4bf' font-family='Trebuchet MS,sans-serif' font-weight='bold'%3ES%3C/text%3E%3C/svg%3E" />
+<title>Swictionary</title>
+<script src="/vendor/qrcode.js" defer></script>
+<style>
+  :root{
+    --bg:#0f0f1a; --bg2:#15152400; --surface:#1b1b2c; --surface2:#232338;
+    --line:#32324e; --text:#eef0ff; --muted:#9aa0c4;
+    --you:#2dd4bf; --you-dim:#12463f;
+    --ai:#b98bff; --ai-dim:#3a2a5c;
+    --warn:#ffcf5c; --bad:#ff6b81; --good:#6ee7a8;
+    --paper:#fbfaf3; --ink:#1c1c30;
+    --r:16px; --shadow:0 18px 50px rgba(0,0,0,.45);
+    --font:"Trebuchet MS","Segoe UI",system-ui,-apple-system,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overscroll-behavior:none}
+  body{
+    font-family:var(--font); color:var(--text); background:
+      radial-gradient(1200px 700px at 80% -10%, #26264200, transparent 60%),
+      radial-gradient(900px 600px at -10% 110%, #2a184600, transparent 60%),
+      var(--bg);
+    min-height:100%; display:flex; flex-direction:column; align-items:center;
+    padding:22px 16px 40px;
+  }
+  .wrap{width:100%; max-width:1040px}
+  h1{font-size:clamp(28px,4vw,40px); margin:0; letter-spacing:.5px;
+     display:flex; align-items:center; gap:12px}
+  h1 .mark{filter:drop-shadow(0 4px 10px rgba(45,212,191,.35))}
+  .sub{color:var(--muted); margin:4px 0 0; font-size:14px}
+  header{display:flex; justify-content:space-between; align-items:flex-end; gap:16px; margin-bottom:18px; flex-wrap:wrap}
+  .btn{
+    appearance:none; border:1px solid var(--line); background:var(--surface2); color:var(--text);
+    padding:11px 18px; border-radius:12px; font:inherit; font-weight:bold; cursor:pointer;
+    transition:transform .06s ease, background .15s, border-color .15s; letter-spacing:.3px;
+  }
+  .btn:hover{background:#2c2c46; border-color:#454569}
+  .btn:active{transform:translateY(1px)}
+  .btn:disabled{opacity:.45; cursor:not-allowed}
+  .btn.primary{background:linear-gradient(135deg,var(--you),#22b8a6); color:#04241f; border:none; box-shadow:0 8px 22px rgba(45,212,191,.28)}
+  .btn.primary:hover{background:linear-gradient(135deg,#37e6d1,#26c6b3)}
+  .btn.ghost{background:transparent}
+  .btn.small{padding:8px 12px; font-size:13px}
+  .btn.on{background:linear-gradient(135deg,var(--ai),#9a6cff); color:#160b2e; border-color:transparent}
+  .btn.on:hover{background:linear-gradient(135deg,#c39bff,#a879ff)}
+  .card{background:linear-gradient(180deg,var(--surface),#181826); border:1px solid var(--line);
+        border-radius:var(--r); box-shadow:var(--shadow)}
+  label.fld{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--muted); font-weight:bold; letter-spacing:.3px}
+  input,select{font:inherit; color:var(--text); background:#12121f; border:1px solid var(--line);
+        border-radius:10px; padding:11px 12px}
+  input:focus,select:focus{outline:2px solid var(--you); outline-offset:1px; border-color:var(--you)}
+  input[type=range]{padding:0; accent-color:var(--you); cursor:pointer; height:22px}
+  .rangeends{display:flex; justify-content:space-between; font-size:10px; color:var(--muted); font-weight:normal; letter-spacing:.3px; margin-top:-2px}
+  .row{display:flex; gap:14px; flex-wrap:wrap}
+  .grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:14px}
+  .hidden{display:none !important}
+  .pill{display:inline-flex; align-items:center; gap:7px; padding:6px 12px; border-radius:999px;
+        font-size:13px; font-weight:bold; border:1px solid var(--line); background:var(--surface2)}
+  .dot{width:9px;height:9px;border-radius:50%}
+
+  /* Setup */
+  #setup{padding:26px}
+  #setup .grid{margin-top:4px}
+  .note{font-size:12.5px; color:var(--muted); line-height:1.5}
+  .note a{color:var(--you)}
+  .keyrow{display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap}
+  .keyrow label.fld{flex:1; min-width:240px}
+  #preview{width:180px; height:135px; border-radius:12px; object-fit:cover; background:#000; border:1px solid var(--line); transform:scaleX(-1)}
+  .camarea{display:flex; gap:16px; align-items:flex-end; flex-wrap:wrap}
+
+  /* Top bar during play */
+  #topbar{display:none; align-items:center; justify-content:space-between; gap:14px; margin-bottom:16px; flex-wrap:wrap}
+  .scores{display:flex; gap:10px; align-items:center}
+  .score{display:flex; flex-direction:column; align-items:center; min-width:88px; padding:8px 14px; border-radius:12px; border:1px solid var(--line); background:var(--surface)}
+  .score .n{font-size:26px; font-weight:bold; line-height:1}
+  .score .who{font-size:11px; letter-spacing:1px; text-transform:uppercase; color:var(--muted); margin-top:3px}
+  .score.you{border-color:var(--you-dim)} .score.you .n{color:var(--you)}
+  .score.ai{border-color:var(--ai-dim)} .score.ai .n{color:var(--ai)}
+  .roundinfo{text-align:center}
+  .roundinfo .r{font-size:12px; letter-spacing:1.5px; text-transform:uppercase; color:var(--muted)}
+  .roundinfo .m{font-size:18px; font-weight:bold}
+
+  /* Timer */
+  .timerbar{height:10px; border-radius:999px; background:#12121f; overflow:hidden; border:1px solid var(--line)}
+  .timerfill{height:100%; width:100%; background:linear-gradient(90deg,var(--good),var(--warn) 65%,var(--bad)); transition:width .1s linear}
+  .timertext{font-variant-numeric:tabular-nums; font-weight:bold}
+
+  /* Stage */
+  #stage{display:none}
+  .panel{padding:22px}
+  .stagehead{display:flex; align-items:center; justify-content:space-between; gap:14px; margin-bottom:14px; flex-wrap:wrap}
+  .stagehead h2{margin:0; font-size:20px; letter-spacing:.4px}
+  .stagehead .timerwrap{display:flex; align-items:center; gap:10px; min-width:230px; flex:1; justify-content:flex-end}
+  .stagehead .timerbar{flex:1; max-width:280px}
+
+  /* AI draws */
+  .canvas-shell{display:flex; gap:20px; flex-wrap:wrap}
+  .paperwrap{flex:1; min-width:280px}
+  #paper{width:100%; aspect-ratio:1/1; border-radius:14px; background:var(--paper); display:block;
+         box-shadow:inset 0 0 0 1px #e7e5d5, inset 0 0 60px rgba(0,0,0,.04)}
+  .guesscol{width:300px; display:flex; flex-direction:column; gap:12px}
+  .guessfeed{flex:1; min-height:120px; max-height:230px; overflow:auto; display:flex; flex-direction:column; gap:8px; padding-right:4px}
+  .bubble{padding:9px 12px; border-radius:12px; font-size:14px; border:1px solid var(--line); background:var(--surface2); animation:pop .18s ease}
+  .bubble.me{border-color:var(--you-dim)}
+  .bubble.sys{color:var(--muted); font-style:italic; border-style:dashed; text-align:center}
+  .bubble.hit{border-color:var(--good); background:#123326; color:var(--good); font-weight:bold}
+  .bubble.miss{opacity:.85}
+  @keyframes pop{from{transform:scale(.96);opacity:0}to{transform:scale(1);opacity:1}}
+  .guessinput{display:flex; gap:8px}
+  .guessinput input{flex:1}
+
+  /* Human draws */
+  .videowrap{position:relative; border-radius:14px; overflow:hidden; background:#000; border:1px solid var(--line)}
+  #gameVideo{width:100%; display:block; transform:scaleX(-1); aspect-ratio:4/3; object-fit:cover}
+  .drawcanvaswrap{position:relative; border-radius:14px; overflow:hidden; background:var(--paper);
+                  border:1px solid var(--line); box-shadow:inset 0 0 0 1px #e7e5d5, inset 0 0 60px rgba(0,0,0,.04)}
+  #drawCanvas{width:100%; aspect-ratio:4/3; display:block; touch-action:none; cursor:crosshair; user-select:none; -webkit-user-select:none}
+  #drawCanvas.erasing{cursor:cell}
+  .drawtoolbar{display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:10px;
+               padding:8px 10px; border-radius:12px; background:#141422; border:1px solid var(--line)}
+  .toolgroup{display:flex; align-items:center; gap:5px; flex-wrap:wrap}
+  .toolsep{width:1px; height:22px; background:var(--line); margin:0 2px}
+  .swatch{width:24px; height:24px; border-radius:50%; border:2px solid transparent; cursor:pointer; padding:0;
+          box-shadow:inset 0 0 0 1px rgba(255,255,255,.18); transition:transform .1s, border-color .15s}
+  .swatch:hover{transform:scale(1.12)}
+  .swatch.active{border-color:#fff; transform:scale(1.12); box-shadow:0 0 0 2px var(--you)}
+  .sizebtn{width:28px; height:28px; border-radius:8px; border:1px solid var(--line); background:var(--surface2);
+           display:inline-flex; align-items:center; justify-content:center; cursor:pointer; padding:0}
+  .sizebtn:hover{border-color:#52527a}
+  .sizebtn.active{border-color:var(--you); background:var(--you-dim)}
+  .sizebtn span{display:block; border-radius:50%; background:var(--text)}
+  .modeswitch{display:inline-flex; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:#12121f}
+  .modeswitch button{appearance:none; border:none; background:transparent; color:var(--muted);
+                     padding:6px 11px; font:inherit; font-size:12.5px; font-weight:bold; cursor:pointer}
+  .modeswitch button.active{background:var(--you-dim); color:var(--you)}
+  .wordcard{background:linear-gradient(135deg,#2a2140,#1d1830); border:1px solid var(--ai-dim); border-radius:14px; padding:16px 20px; text-align:center; margin-bottom:14px}
+  .wordcard .lbl{font-size:12px; letter-spacing:2px; text-transform:uppercase; color:var(--muted)}
+  .wordcard .word{font-size:clamp(30px,6vw,46px); font-weight:bold; letter-spacing:1px; margin-top:2px; word-break:break-word}
+  .wordcard .diff{font-size:12px; color:var(--muted); margin-top:4px}
+  .aistatus{display:flex; align-items:center; gap:10px; font-size:14px; min-height:24px}
+  .spinner{width:16px;height:16px;border-radius:50%;border:2.5px solid var(--ai-dim); border-top-color:var(--ai); animation:spin .7s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .camswitch{display:flex; align-items:center; gap:8px}
+  .camswitch select{padding:7px 10px; font-size:13px; max-width:220px}
+
+  /* Result flash */
+  #flash{position:fixed; inset:0; display:none; align-items:center; justify-content:center; pointer-events:none; z-index:50}
+  #flash .msg{font-size:clamp(40px,9vw,84px); font-weight:bold; text-shadow:0 8px 30px rgba(0,0,0,.5); animation:flashpop .5s cubic-bezier(.2,1.4,.4,1)}
+  @keyframes flashpop{from{transform:scale(.5);opacity:0}to{transform:scale(1);opacity:1}}
+
+  /* Game over */
+  #over{display:none; padding:34px; text-align:center}
+  #over .final{font-size:64px; font-weight:bold; margin:8px 0}
+  #over .winner{font-size:22px; margin-bottom:20px}
+
+  .footer{margin-top:22px; text-align:center; color:var(--muted); font-size:12px}
+  .footer code{background:#12121f; padding:2px 6px; border-radius:6px}
+  details.rules{margin-top:16px}
+  details.rules summary{cursor:pointer; color:var(--muted); font-weight:bold}
+  details.rules ul{color:var(--muted); font-size:13.5px; line-height:1.6}
+
+  /* Online Multiplayer */
+  .modetabs{display:flex; gap:8px; margin-bottom:20px; border-bottom:1px solid var(--line); padding-bottom:14px; flex-wrap:wrap}
+  .modetab{appearance:none; border:1px solid var(--line); background:#141422; color:var(--muted);
+           padding:10px 18px; border-radius:12px; font:inherit; font-weight:bold; cursor:pointer; font-size:14px;
+           transition:background .15s, color .15s, border-color .15s}
+  .modetab:hover{color:var(--text); border-color:#454569}
+  .modetab.active{background:linear-gradient(135deg,var(--you-dim),#16343a); color:var(--you); border-color:var(--you)}
+  .mp-split{display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; margin-top:14px}
+  .mp-box{background:#141422; border:1px solid var(--line); border-radius:14px; padding:16px}
+  .mp-box h3{margin:0 0 10px; font-size:15px; letter-spacing:.3px; color:var(--text)}
+  .codebadge{display:inline-flex; align-items:center; gap:10px; padding:8px 16px; border-radius:12px;
+             background:#12121f; border:1px solid var(--you-dim); font-size:26px; font-weight:bold;
+             letter-spacing:6px; color:var(--you); font-family:ui-monospace,Consolas,monospace}
+  .linkrow{display:flex; gap:8px; align-items:center; margin-top:8px; flex-wrap:wrap}
+  .linkrow input{flex:1; min-width:200px; font-size:13px; padding:8px 10px; color:var(--you)}
+  .playerlist{display:flex; flex-direction:column; gap:8px}
+  .playerrow{display:flex; align-items:center; justify-content:space-between; gap:10px;
+             padding:9px 12px; border-radius:10px; background:var(--surface2); border:1px solid var(--line)}
+  .playerrow.me{border-color:var(--you-dim)}
+  .playerrow.ai{border-color:var(--ai-dim)}
+  .playerrow.off{opacity:.5}
+  .pbadge{font-size:11px; padding:2px 7px; border-radius:999px; font-weight:bold; background:#12121f; color:var(--muted)}
+  .pbadge.host{color:var(--warn); border:1px solid rgba(255,207,92,.35)}
+  .pbadge.ai{color:var(--ai); border:1px solid var(--ai-dim)}
+  .scorestrip{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px}
+  .spchip{display:flex; align-items:center; gap:8px; padding:7px 12px; border-radius:12px;
+          background:var(--surface); border:1px solid var(--line); font-size:13.5px}
+  .spchip.drawing{border-color:var(--you); background:linear-gradient(135deg,#133633,var(--surface))}
+  .spchip.guessed{border-color:var(--good); background:#122b22}
+  .spchip.off{opacity:.45}
+  .spchip .pts{font-weight:bold; color:var(--you); font-variant-numeric:tabular-nums}
+  .spchip.ai .pts{color:var(--ai)}
+  .mp-wordbar{background:linear-gradient(135deg,#2a2140,#1d1830); border:1px solid var(--ai-dim);
+              border-radius:14px; padding:12px 18px; text-align:center; margin-bottom:14px}
+  .mp-wordbar.drawer{border-color:var(--you-dim); background:linear-gradient(135deg,#113230,#172130)}
+  .mp-wordbar .lbl{font-size:11.5px; letter-spacing:2px; text-transform:uppercase; color:var(--muted)}
+  .mp-wordbar .word{font-size:clamp(24px,4.5vw,38px); font-weight:bold; letter-spacing:3px; margin-top:2px; word-break:break-word}
+  .mp-wordbar .blanks{font-family:ui-monospace,Consolas,monospace; letter-spacing:6px; font-size:clamp(22px,4vw,32px); font-weight:bold; margin-top:4px; color:var(--text)}
+  #mpCanvas{width:100%; aspect-ratio:4/3; display:block; touch-action:none; user-select:none; -webkit-user-select:none}
+  #mpCanvas.can-draw{cursor:crosshair}
+  #mpCanvas.can-draw.erasing{cursor:cell}
+  .bubble.close{border-color:var(--warn); background:#2d2614; color:var(--warn); font-weight:bold}
+  .bubble.ai{border-color:var(--ai-dim); background:#241c38; color:#d8beff}
+  .podium{display:flex; flex-direction:column; gap:10px; max-width:460px; margin:18px auto 24px; text-align:left}
+  .podium-row{display:flex; align-items:center; justify-content:space-between; padding:12px 16px;
+              border-radius:12px; background:var(--surface2); border:1px solid var(--line); font-size:16px}
+  .podium-row.first{border-color:var(--warn); background:linear-gradient(135deg,#332a14,var(--surface2)); font-weight:bold}
+
+  /* 3-word choice overlay */
+  .mp-canvas-box{position:relative}
+  .choice-overlay{position:absolute; inset:0; background:rgba(15,15,26,.92); backdrop-filter:blur(4px);
+                  display:flex; flex-direction:column; align-items:center; justify-content:center;
+                  padding:18px; text-align:center; z-index:10; border-radius:14px}
+  .choice-overlay h3{margin:0 0 4px; font-size:20px; color:var(--you)}
+  .choice-cards{display:flex; flex-wrap:wrap; gap:10px; justify-content:center; margin-top:14px; width:100%; max-width:520px}
+  .choice-btn{flex:1 1 135px; appearance:none; border:1px solid var(--you-dim); background:linear-gradient(180deg,var(--surface2),#17172a);
+              color:var(--text); border-radius:14px; padding:16px 12px; cursor:pointer; font:inherit;
+              display:flex; flex-direction:column; align-items:center; gap:6px; transition:transform .08s, border-color .15s, background .15s}
+  .choice-btn:hover,.choice-btn:focus-visible{border-color:var(--you); background:#18333a; transform:translateY(-2px); outline:none}
+  .choice-btn .cw{font-size:18px; font-weight:bold; letter-spacing:.4px}
+  .choice-btn .cd{font-size:11px; text-transform:uppercase; letter-spacing:1.2px; padding:2px 8px; border-radius:999px; background:#12121f; color:var(--muted)}
+
+  /* QR & Modals & Wake Banner */
+  .qr-invite-row{display:flex; gap:16px; align-items:center; flex-wrap:wrap; margin-top:8px}
+  .qr-box{background:#fff; padding:8px; border-radius:12px; display:inline-flex; align-items:center; justify-content:center; line-height:0}
+  .qr-box img,.qr-box svg{display:block; width:112px; height:112px}
+  .qr-box.big img,.qr-box.big svg{width:min(72vw,280px); height:min(72vw,280px)}
+  .modal-backdrop{position:fixed; inset:0; background:rgba(8,8,16,.8); backdrop-filter:blur(4px);
+                  display:flex; align-items:center; justify-content:center; padding:16px; z-index:80}
+  .modal-card{background:var(--surface); border:1px solid var(--line); border-radius:18px; padding:22px;
+              width:100%; max-width:440px; box-shadow:var(--shadow); text-align:center}
+  .modal-card h3{margin:0 0 8px; font-size:20px}
+  .modal-card textarea{width:100%; min-height:110px; font:inherit; color:var(--text); background:#12121f;
+                       border:1px solid var(--line); border-radius:10px; padding:10px 12px; resize:vertical}
+  .wake-banner{width:100%; max-width:1040px; margin-bottom:12px; padding:11px 16px; border-radius:12px;
+               background:#231c38; border:1px solid var(--ai-dim); color:var(--text); font-size:13.5px;
+               display:flex; align-items:center; gap:10px}
+  .foot-links{display:flex; gap:14px; justify-content:center; flex-wrap:wrap; margin-top:8px}
+  .linkbtn{appearance:none; border:none; background:transparent; color:var(--you); font:inherit;
+           font-size:12.5px; cursor:pointer; text-decoration:underline; padding:2px 4px}
+  .linkbtn:hover{color:#5ef0de}
+  .checkrow{display:inline-flex; align-items:center; gap:7px; font-size:12.5px; color:var(--muted); cursor:pointer; user-select:none}
+  .checkrow input{width:15px; height:15px; accent-color:var(--you); margin:0}
+
+  /* Dedicated compact mobile layout */
+  @media (max-width: 640px){
+    body{padding:10px 8px 26px}
+    header{margin-bottom:10px; gap:8px}
+    h1{font-size:24px; gap:8px}
+    .sub{font-size:12.5px}
+    body.in-play header .sub{display:none}
+    #setup,.panel{padding:14px 12px}
+    .modetabs{margin-bottom:14px; padding-bottom:10px}
+    .modetab{flex:1; text-align:center; padding:9px 10px; font-size:13.5px}
+    .stagehead{margin-bottom:8px; gap:8px}
+    .stagehead h2{font-size:16px}
+    .stagehead .timerwrap{min-width:120px}
+    .scorestrip{flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:4px; margin-bottom:8px; gap:6px}
+    .spchip{flex:0 0 auto; padding:5px 9px; font-size:12.5px}
+    .mp-wordbar,.wordcard{padding:8px 10px; margin-bottom:8px; border-radius:12px}
+    .mp-wordbar .word,.wordcard .word{font-size:22px; letter-spacing:1.5px}
+    .mp-wordbar .blanks{font-size:20px; letter-spacing:4px}
+    .canvas-shell{gap:10px}
+    .paperwrap{min-width:100%}
+    .guesscol{width:100%; gap:8px}
+    /* Keep guess input directly under canvas so virtual keyboard doesn't cover the drawing! */
+    #mpStage .guesscol .guessinput, #panelAI .guesscol .guessinput{order:-2}
+    #mpStage .guesscol .voice-row, #panelAI .guesscol .voice-row{order:-1}
+    .guessfeed{min-height:64px; max-height:115px !important}
+    .drawtoolbar{padding:7px; gap:6px; margin-top:7px}
+    .toolsep{display:none}
+    .swatch{width:30px; height:30px}
+    .sizebtn{width:34px; height:34px}
+    .choice-btn{padding:12px 10px}
+    .choice-btn .cw{font-size:16px}
+  }
+</style>
+</head>
+<body>
+<div id="wakeBanner" class="wake-banner hidden">
+  <span class="spinner"></span>
+  <span id="wakeBannerText">Waking up the Swictionary server… (free host takes ~30–60s after a quiet spell)</span>
+</div>
+<div class="wrap">
+  <header>
+    <div>
+      <h1><span class="mark">✏️</span> Swictionary</h1>
+      <p class="sub">Draw on screen (or camera) — play online party rooms with friends or solo vs. Claude.</p>
+    </div>
+    <div id="topbar">
+      <div class="roundinfo">
+        <div class="r">Round <span id="roundNum">1</span> / <span id="roundTot">6</span></div>
+        <div class="m" id="modeLabel">—</div>
+      </div>
+      <div class="scores">
+        <div class="score you"><div class="n" id="scoreYou">0</div><div class="who">You</div></div>
+        <div class="score ai"><div class="n" id="scoreAI">0</div><div class="who">Claude</div></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- SETUP -->
+  <section id="setup" class="card">
+    <div class="modetabs" role="tablist">
+      <button type="button" class="modetab active" id="tabSolo">🤖 Solo vs. Claude</button>
+      <button type="button" class="modetab" id="tabOnline">🌐 Online Multiplayer</button>
+    </div>
+
+    <div id="mpEntry" class="hidden">
+      <p class="note" id="mpServerStatus" style="margin:0 0 12px; font-weight:bold">Checking multiplayer server…</p>
+      <label class="fld" style="max-width:340px">Your display name
+        <input id="mpName" placeholder="e.g. Drew" maxlength="16" autocomplete="off" />
+      </label>
+      <div class="mp-split">
+        <div class="mp-box">
+          <h3>🏠 Host a new party</h3>
+          <p class="note" style="margin:0 0 12px">Create a room for 2–8 players (plus optional Claude AI) and share the invite link or 4-letter code.</p>
+          <button class="btn primary" id="mpCreateBtn" type="button">Create room ▶</button>
+        </div>
+        <div class="mp-box">
+          <h3>🚪 Join a friend’s room</h3>
+          <p class="note" style="margin:0 0 10px">Enter the 4-letter room code from the host.</p>
+          <form id="mpJoinForm" class="row" style="align-items:center">
+            <input id="mpJoinCode" placeholder="CODE" maxlength="4" style="width:120px; text-transform:uppercase; letter-spacing:4px; font-weight:bold; text-align:center" autocomplete="off" spellcheck="false" />
+            <button class="btn primary" id="mpJoinBtn" type="submit">Join room</button>
+          </form>
+        </div>
+      </div>
+      <p class="note" id="mpEntryErr" style="margin-top:12px; color:var(--bad); font-weight:bold; min-height:18px"></p>
+    </div>
+
+    <div id="soloSetup">
+    <div class="keyrow">
+      <label class="fld">Anthropic API key
+        <input id="apiKey" type="password" placeholder="sk-ant-…  (optional if Server AI is enabled)" autocomplete="off" spellcheck="false" />
+      </label>
+      <label class="fld" style="min-width:170px">Model
+        <select id="model">
+          <optgroup label="Newest (5.5 generation)">
+            <option value="claude-haiku-5-5">Haiku 5.5 — fast &amp; cheap</option>
+            <option value="claude-sonnet-5-5" selected>Sonnet 5.5 — balanced</option>
+            <option value="claude-opus-5-5">Opus 5.5 — sharpest</option>
+            <option value="claude-fable-5-1">Fable 5.1 — most capable (priciest)</option>
+          </optgroup>
+          <optgroup label="Older">
+            <option value="claude-haiku-4-5-20251001">Haiku 4.5</option>
+            <option value="claude-sonnet-5">Sonnet 5</option>
+            <option value="claude-opus-4-8">Opus 4.8</option>
+          </optgroup>
+        </select>
+      </label>
+      <button class="btn" id="testKeyBtn" type="button">🔑 Test key</button>
+    </div>
+    <div class="row" style="margin-top:8px; align-items:center; justify-content:space-between">
+      <label class="checkrow"><input type="checkbox" id="rememberKeyChk" /> Remember API key on this device</label>
+      <div id="serverAiBox" class="row hidden" style="align-items:center; gap:8px">
+        <span class="pill" style="color:var(--good); font-size:12px">✨ Server Claude AI enabled</span>
+        <input id="aiPasscode" type="password" class="hidden" placeholder="AI passcode" style="width:140px; padding:6px 10px; font-size:13px" autocomplete="off" />
+      </div>
+    </div>
+    <p class="note" id="keyStatus" style="margin-top:6px; min-height:16px; font-weight:bold"></p>
+    <p class="note" style="margin-top:2px">
+      Your key stays in this browser (used only for direct calls to Anthropic). Get one at
+      <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">console.anthropic.com</a>.
+      Leave it blank to play <b>AI-draws-only</b> practice mode (no Claude guessing).
+    </p>
+
+    <div class="grid" style="margin-top:18px">
+      <label class="fld">Rounds
+        <select id="rounds"><option>4</option><option selected>6</option><option>8</option><option>10</option></select>
+      </label>
+      <label class="fld">Seconds / round
+        <select id="secs"><option>45</option><option>60</option><option selected>75</option><option>90</option></select>
+      </label>
+      <label class="fld">Difficulty
+        <select id="diff">
+          <option value="easy">Easy</option>
+          <option value="medium">Medium</option>
+          <option value="hard">Hard</option>
+          <option value="mixed" selected>Mixed</option>
+        </select>
+      </label>
+      <label class="fld">Auto-guess every
+        <select id="interval"><option value="0">Off (manual)</option><option value="4">4s</option><option value="6" selected>6s</option><option value="8">8s</option></select>
+      </label>
+      <label class="fld">Image quality
+        <select id="captureQuality">
+          <option value="384">Low (~384px · cheapest)</option>
+          <option value="512">Medium (~512px)</option>
+          <option value="640" selected>High (~640px · sharpest)</option>
+        </select>
+      </label>
+      <label class="fld">Claude’s drawings
+        <select id="drawMode">
+          <option value="library">Built-in library</option>
+          <option value="mix" selected>Mix (library + improvised)</option>
+          <option value="improv">Improvised by Claude</option>
+        </select>
+      </label>
+      <label class="fld">Voice guessing
+        <select id="voiceSetup">
+          <option value="on" selected>On — say your guesses</option>
+          <option value="off">Off — type only</option>
+        </select>
+      </label>
+      <label class="fld">Your drawing input
+        <select id="inputMode">
+          <option value="canvas" selected>On-screen canvas (mouse / touch)</option>
+          <option value="camera">Camera / paper (webcam)</option>
+        </select>
+      </label>
+      <label class="fld">Claude draw speed
+        <input type="range" id="drawSpeedSetup" min="0.06" max="0.8" step="0.02" value="0.15" />
+        <span class="rangeends"><span>Slow</span><span>Fast</span></span>
+      </label>
+    </div>
+
+    <div id="camSetupWrap" class="hidden">
+      <div class="camarea" style="margin-top:20px">
+        <label class="fld" style="min-width:230px">Camera
+          <select id="cameraSelect"><option value="">Click “Enable camera” to list devices</option></select>
+        </label>
+        <button class="btn" id="enableCam" type="button">🎥 Enable camera</button>
+        <button class="btn small" id="flipHBtnSetup" type="button" title="Mirror left–right">↔ Mirror</button>
+        <button class="btn small" id="flipVBtnSetup" type="button" title="Flip top–bottom (camera over the top of the page)">↕ Flip</button>
+        <video id="preview" autoplay playsinline muted></video>
+      </div>
+      <p class="note" id="camNote" style="margin-top:8px">Pick your USB webcam here — you can also switch it mid-game.</p>
+    </div>
+    <p class="note" id="canvasSetupNote" style="margin-top:14px">🖱️ Draw right on screen with your mouse, trackpad, or finger — no camera needed. You can also switch to camera anytime.</p>
+
+    <div style="margin-top:22px; display:flex; gap:12px; align-items:center; flex-wrap:wrap">
+      <button class="btn primary" id="startBtn" type="button">Start game ▶</button>
+      <span class="note" id="setupHint"></span>
+    </div>
+
+    <details class="rules">
+      <summary>How to play &amp; house rules</summary>
+      <ul>
+        <li><b>Two roles, alternating each round.</b> When <span style="color:var(--ai)">Claude draws</span>, a sketch appears stroke-by-stroke on the notepad — type your guess before time runs out to score.</li>
+        <li>When <span style="color:var(--you)">you draw</span>, a secret word appears. Sketch it on the on-screen drawing pad with your mouse or finger (or switch to Camera mode to draw on paper). Claude studies your drawing and guesses out loud. If Claude nails it, <b>Claude</b> scores.</li>
+        <li><b>Pictionary rules:</b> no letters, numbers, or symbols in your drawing; no gestures, mouthing, or pointing at real objects. Just draw.</li>
+        <li><b>Voice guessing:</b> when Claude draws, just say your guesses out loud. The game listens through your microphone and checks every word. It works in Chrome and Edge; the browser sends the audio to its own speech service (Google or Microsoft) to turn it into text. Typing still works too.</li>
+        <li><b>Improvised drawings:</b> with an API key, Claude can invent brand-new sketches instead of using the built-in library (set “Claude’s drawings”). Each improvised drawing is one extra API call. If a call fails, the game uses a library drawing instead.</li>
+        <li><b>Scoring:</b> a correct guess earns <b>50 + seconds remaining</b>. Faster guesses are worth more.</li>
+        <li>Guesses are matched loosely (plurals/synonyms), and either side can tap <b>“Count it”</b> to accept a close call.</li>
+      </ul>
+    </details>
+    </div>
+  </section>
+
+  <!-- ONLINE MULTIPLAYER: LOBBY -->
+  <section id="mpLobby" class="card panel hidden">
+    <div class="stagehead">
+      <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap">
+        <h2 style="margin:0">🌐 Party Lobby</h2>
+        <span class="codebadge" id="mpLobbyCode">----</span>
+      </div>
+      <button class="btn small ghost" id="mpLeaveBtn" type="button">Leave room</button>
+    </div>
+
+    <div class="mp-box" id="mpLinksBox" style="margin-bottom:16px">
+      <h3>🔗 Invite friends to join</h3>
+      <div class="qr-invite-row">
+        <div id="mpQrWrap" class="hidden" style="display:flex; flex-direction:column; align-items:center; gap:6px">
+          <div class="qr-box" id="mpQrSmall"></div>
+          <button class="btn small" id="mpQrBigBtn" type="button">📱 Show big QR</button>
+        </div>
+        <div style="flex:1; min-width:220px">
+          <p class="note" id="mpLinksHint" style="margin:0">Scan the QR code or share a link below (the room code is built in):</p>
+          <div id="mpPublicLinkRow" class="linkrow hidden">
+            <span class="pill" style="color:var(--you)">🌍 Internet</span>
+            <input id="mpPublicLink" readonly />
+            <button class="btn small primary" id="mpCopyPublicBtn" type="button">Copy link</button>
+          </div>
+          <div id="mpLanLinkRow" class="linkrow hidden">
+            <span class="pill">📶 Same Wi-Fi</span>
+            <input id="mpLanLink" readonly />
+            <button class="btn small" id="mpCopyLanBtn" type="button">Copy</button>
+          </div>
+          <p class="note" id="mpTunnelNote" style="margin:8px 0 0"></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="mp-split">
+      <div class="mp-box">
+        <h3>👥 Players (<span id="mpPlayerCount">0</span>)</h3>
+        <div class="playerlist" id="mpLobbyPlayers"></div>
+      </div>
+      <div class="mp-box" id="mpSettingsBox">
+        <h3>⚙️ Party settings <span class="note" id="mpSettingsRole"></span></h3>
+        <div class="grid" style="margin-top:8px">
+          <label class="fld">Rounds / player
+            <select id="mpRounds"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select>
+          </label>
+          <label class="fld">Seconds / turn
+            <select id="mpSecs"><option value="45">45</option><option value="60">60</option><option value="75" selected>75</option><option value="90">90</option></select>
+          </label>
+          <label class="fld">Difficulty
+            <select id="mpDiff">
+              <option value="easy">Easy</option>
+              <option value="medium">Medium</option>
+              <option value="hard">Hard</option>
+              <option value="mixed" selected>Mixed</option>
+            </select>
+          </label>
+          <label class="fld">Claude AI player
+            <select id="mpAiMode">
+              <option value="off" selected>Off (humans only)</option>
+              <option value="draw">Draws only (no key needed)</option>
+              <option value="both">Draws &amp; guesses (Host key)</option>
+            </select>
+          </label>
+        </div>
+        <div id="mpHostKeyBox" class="hidden" style="margin-top:12px">
+          <p class="note hidden" id="mpServerAiNote" style="margin:0 0 8px; color:var(--good); font-weight:bold">✨ Server Claude AI is enabled — no personal API key needed!</p>
+          <label class="fld hidden" id="mpPasscodeWrap" style="margin-bottom:8px">Server AI passcode
+            <input id="mpAiPasscode" type="password" placeholder="Enter passcode to unlock Server AI" autocomplete="off" />
+          </label>
+          <label class="fld">Host’s Anthropic API key (optional if Server AI is enabled)
+            <input id="mpApiKey" type="password" placeholder="sk-ant-… (stays only in your browser)" autocomplete="off" spellcheck="false" />
+          </label>
+          <p class="note" style="margin:6px 0 0">Model: uses your selected model from Solo setup (<span id="mpModelLabel"></span>). Guests never need a key.</p>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:18px; display:flex; gap:12px; align-items:center; flex-wrap:wrap">
+      <button class="btn primary hidden" id="mpStartBtn" type="button">Start party game ▶</button>
+      <span class="note" id="mpLobbyNote"></span>
+    </div>
+  </section>
+
+  <!-- ONLINE MULTIPLAYER: LIVE STAGE -->
+  <section id="mpStage" class="card panel hidden">
+    <div class="scorestrip" id="mpScoreStrip"></div>
+    <div class="stagehead">
+      <div>
+        <div class="note" id="mpTurnCounter" style="text-transform:uppercase; letter-spacing:1.4px; font-weight:bold">Turn 1 / 4</div>
+        <h2 id="mpRoleHeading" style="margin-top:2px">—</h2>
+      </div>
+      <div class="timerwrap">
+        <span class="timertext" id="mpTimeText">75</span>
+        <div class="timerbar"><div class="timerfill" id="mpTimeFill"></div></div>
+      </div>
+    </div>
+
+    <div class="mp-wordbar" id="mpWordBar">
+      <div class="lbl" id="mpWordLbl">WORD</div>
+      <div class="word hidden" id="mpSecretWord">—</div>
+      <div class="blanks" id="mpBlanks">_ _ _ _</div>
+      <div class="note" id="mpWordMeta" style="margin-top:4px"></div>
+    </div>
+
+    <div class="canvas-shell">
+      <div class="paperwrap">
+        <div class="mp-canvas-box">
+          <div class="drawcanvaswrap"><canvas id="mpCanvas" width="720" height="540"></canvas></div>
+          <div id="mpChoiceOverlay" class="choice-overlay hidden">
+            <h3>🎨 Choose a word to draw!</h3>
+            <p class="note" id="mpChoiceTimer" style="margin:0">Pick within 15s (or one is chosen for you)</p>
+            <div class="choice-cards" id="mpChoiceCards"></div>
+          </div>
+        </div>
+        <div class="drawtoolbar hidden" id="mpDrawToolbar">
+          <div class="toolgroup" id="mpColorSwatches" aria-label="Colors">
+            <button class="swatch active" type="button" data-color="#1c1c30" style="background:#1c1c30" title="Black"></button>
+            <button class="swatch" type="button" data-color="#e63946" style="background:#e63946" title="Red"></button>
+            <button class="swatch" type="button" data-color="#2563eb" style="background:#2563eb" title="Blue"></button>
+            <button class="swatch" type="button" data-color="#16a34a" style="background:#16a34a" title="Green"></button>
+            <button class="swatch" type="button" data-color="#f97316" style="background:#f97316" title="Orange"></button>
+            <button class="swatch" type="button" data-color="#eab308" style="background:#eab308" title="Yellow"></button>
+            <button class="swatch" type="button" data-color="#9333ea" style="background:#9333ea" title="Purple"></button>
+            <button class="swatch" type="button" data-color="#78350f" style="background:#78350f" title="Brown"></button>
+          </div>
+          <div class="toolsep"></div>
+          <div class="toolgroup" id="mpSizeBtns" aria-label="Brush size">
+            <button class="sizebtn" type="button" data-size="3" title="Fine"><span style="width:5px;height:5px"></span></button>
+            <button class="sizebtn active" type="button" data-size="6" title="Medium"><span style="width:9px;height:9px"></span></button>
+            <button class="sizebtn" type="button" data-size="12" title="Thick"><span style="width:14px;height:14px"></span></button>
+            <button class="sizebtn" type="button" data-size="22" title="Marker"><span style="width:19px;height:19px"></span></button>
+          </div>
+          <div class="toolsep"></div>
+          <div class="toolgroup">
+            <button class="btn small" id="mpEraserBtn" type="button" title="Eraser">🧹 Eraser</button>
+            <button class="btn small" id="mpUndoBtn" type="button" title="Undo (Ctrl+Z)">↩ Undo</button>
+            <button class="btn small" id="mpClearBtn" type="button" title="Clear canvas">🗑️ Clear</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="guesscol">
+        <div class="guessfeed" id="mpFeed" style="max-height:310px"></div>
+        <form class="guessinput" id="mpGuessForm">
+          <input id="mpGuessInput" placeholder="Type your guess…" autocomplete="off" spellcheck="false" />
+          <button class="btn primary small" id="mpGuessSubmit" type="submit">Guess</button>
+        </form>
+        <div class="row voice-row" style="align-items:center">
+          <button class="btn small" id="mpVoiceBtn" type="button" title="Say your guesses out loud">🎤 Voice</button>
+          <span class="note" id="mpVoiceStatus"></span>
+        </div>
+        <div class="row">
+          <button class="btn small hidden" id="mpSkipBtn" type="button">Skip turn</button>
+          <button class="btn small hidden" id="mpStageQrBtn" type="button" title="Show room QR code">📱 QR</button>
+          <button class="btn small ghost" id="mpLeaveGameBtn" type="button">Leave room</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ONLINE MULTIPLAYER: GAME OVER -->
+  <section id="mpOver" class="card panel hidden" style="text-align:center; padding:34px">
+    <div class="lbl" style="letter-spacing:2px; color:var(--muted)">PARTY FINAL STANDINGS</div>
+    <h2 id="mpWinnerTitle" style="font-size:28px; margin:8px 0 4px">🏆 Winner!</h2>
+    <div class="podium" id="mpPodium"></div>
+    <div class="row" style="justify-content:center">
+      <button class="btn primary hidden" id="mpPlayAgainBtn" type="button">Play again ↻</button>
+      <button class="btn hidden" id="mpBackLobbyBtn" type="button">Back to lobby</button>
+      <button class="btn ghost" id="mpOverLeaveBtn" type="button">Leave room</button>
+    </div>
+    <p class="note" id="mpOverHint" style="margin-top:12px"></p>
+  </section>
+
+  <!-- STAGE -->
+  <section id="stage">
+    <!-- AI DRAWS -->
+    <div id="panelAI" class="card panel hidden">
+      <div class="stagehead">
+        <h2>🤖 Claude is drawing — what is it?</h2>
+        <div class="timerwrap"><span class="timertext" id="timeAI">75</span>
+          <div class="timerbar"><div class="timerfill" id="fillAI"></div></div>
+        </div>
+      </div>
+      <div class="canvas-shell">
+        <div class="paperwrap"><canvas id="paper" width="560" height="560"></canvas></div>
+        <div class="guesscol">
+          <div class="guessfeed" id="feedAI"></div>
+          <form class="guessinput" id="guessForm">
+            <input id="guessInput" placeholder="Type your guess…" autocomplete="off" spellcheck="false" />
+            <button class="btn primary small" type="submit">Guess</button>
+          </form>
+          <div class="row voice-row" style="align-items:center">
+            <button class="btn small" id="voiceBtn" type="button" title="Say your guesses out loud">🎤 Voice</button>
+            <span class="note" id="voiceStatus"></span>
+          </div>
+          <div class="row">
+            <button class="btn small" id="revealBtn" type="button">Reveal full sketch</button>
+            <button class="btn small" id="giveUpBtn" type="button">Give up</button>
+          </div>
+          <label class="fld" style="margin-top:2px">Claude draw speed
+            <input type="range" id="drawSpeedGame" min="0.06" max="0.8" step="0.02" value="0.15" />
+            <span class="rangeends"><span>Slow</span><span>Fast</span></span>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- HUMAN DRAWS -->
+    <div id="panelHuman" class="card panel hidden">
+      <div class="stagehead">
+        <h2>🎨 Your turn to draw</h2>
+        <div class="timerwrap"><span class="timertext" id="timeHuman">75</span>
+          <div class="timerbar"><div class="timerfill" id="fillHuman"></div></div>
+        </div>
+      </div>
+      <div class="wordcard">
+        <div class="lbl">Draw this — don’t let Claude hear you say it</div>
+        <div class="word" id="secretWord">—</div>
+        <div class="diff" id="secretDiff"></div>
+      </div>
+      <div class="canvas-shell">
+        <div class="paperwrap">
+          <div id="humanCanvasArea">
+            <div class="drawcanvaswrap"><canvas id="drawCanvas" width="720" height="540"></canvas></div>
+            <div class="drawtoolbar" id="drawToolbar">
+              <div class="toolgroup" id="colorSwatches" aria-label="Colors">
+                <button class="swatch active" type="button" data-color="#1c1c30" style="background:#1c1c30" title="Black"></button>
+                <button class="swatch" type="button" data-color="#e63946" style="background:#e63946" title="Red"></button>
+                <button class="swatch" type="button" data-color="#2563eb" style="background:#2563eb" title="Blue"></button>
+                <button class="swatch" type="button" data-color="#16a34a" style="background:#16a34a" title="Green"></button>
+                <button class="swatch" type="button" data-color="#f97316" style="background:#f97316" title="Orange"></button>
+                <button class="swatch" type="button" data-color="#eab308" style="background:#eab308" title="Yellow"></button>
+                <button class="swatch" type="button" data-color="#9333ea" style="background:#9333ea" title="Purple"></button>
+                <button class="swatch" type="button" data-color="#78350f" style="background:#78350f" title="Brown"></button>
+              </div>
+              <div class="toolsep"></div>
+              <div class="toolgroup" id="sizeBtns" aria-label="Brush size">
+                <button class="sizebtn" type="button" data-size="3" title="Fine"><span style="width:5px;height:5px"></span></button>
+                <button class="sizebtn active" type="button" data-size="6" title="Medium"><span style="width:9px;height:9px"></span></button>
+                <button class="sizebtn" type="button" data-size="12" title="Thick"><span style="width:14px;height:14px"></span></button>
+                <button class="sizebtn" type="button" data-size="22" title="Marker"><span style="width:19px;height:19px"></span></button>
+              </div>
+              <div class="toolsep"></div>
+              <div class="toolgroup">
+                <button class="btn small" id="eraserBtn" type="button" title="Eraser">🧹 Eraser</button>
+                <button class="btn small" id="undoBtn" type="button" title="Undo (Ctrl+Z)">↩ Undo</button>
+                <button class="btn small" id="clearCanvasBtn" type="button" title="Clear canvas">🗑️ Clear</button>
+              </div>
+            </div>
+          </div>
+          <div id="humanCamArea" class="hidden">
+            <div class="videowrap"><video id="gameVideo" autoplay playsinline muted></video></div>
+            <div class="camswitch" style="margin-top:10px">
+              <span class="note">Camera:</span>
+              <select id="cameraSelectGame"></select>
+              <button class="btn small" id="flipHBtn" type="button" title="Mirror left–right">↔ Mirror</button>
+              <button class="btn small" id="flipVBtn" type="button" title="Flip top–bottom (camera over the top of the page)">↕ Flip</button>
+            </div>
+          </div>
+          <div class="row" style="margin-top:10px; align-items:center; justify-content:space-between">
+            <div class="modeswitch" role="group" aria-label="Drawing input">
+              <button type="button" id="modeCanvasBtn" class="active">🖱️ On-screen</button>
+              <button type="button" id="modeCameraBtn">📷 Camera</button>
+            </div>
+            <span class="note" id="drawShortcutHint">Tip: Ctrl+Z undoes your last stroke</span>
+          </div>
+        </div>
+        <div class="guesscol">
+          <div class="aistatus" id="aiStatus"><span class="pill"><span class="dot" style="background:var(--ai)"></span>Claude is watching</span></div>
+          <div class="guessfeed" id="feedHuman"></div>
+          <div class="row">
+            <button class="btn primary small" id="askBtn" type="button">👀 Ask Claude now</button>
+            <button class="btn small" id="gotItBtn" type="button">Count it ✓</button>
+            <button class="btn small" id="skipBtn" type="button">Skip word</button>
+          </div>
+          <p class="note" id="humanNote"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- GAME OVER -->
+  <section id="over" class="card">
+    <div class="lbl" style="letter-spacing:2px; color:var(--muted)">FINAL SCORE</div>
+    <div class="final"><span style="color:var(--you)" id="finalYou">0</span> <span style="color:var(--muted)">–</span> <span style="color:var(--ai)" id="finalAI">0</span></div>
+    <div class="winner" id="winnerText">—</div>
+    <button class="btn primary" id="againBtn" type="button">Play again ↻</button>
+  </section>
+
+  <div class="footer">
+    Swictionary — draw on screen anywhere, or open over HTTPS / <code>localhost</code> for optional camera &amp; online multiplayer.
+    <div class="foot-links">
+      <button type="button" class="linkbtn" id="bugBtn">Report a problem</button>
+      <a class="linkbtn hidden" id="tipLink" href="#" target="_blank" rel="noopener">☕ Tip jar</a>
+    </div>
+  </div>
+</div>
+
+<!-- BIG QR MODAL -->
+<div id="qrModal" class="modal-backdrop hidden">
+  <div class="modal-card">
+    <h3>📱 Scan to join room <span id="qrModalCode" style="color:var(--you)">----</span></h3>
+    <p class="note" style="margin:0 0 14px">Point a phone camera at the code to jump straight in.</p>
+    <div class="qr-box big" id="mpQrBig"></div>
+    <p class="note" id="qrModalUrl" style="margin:12px 0 16px; word-break:break-all"></p>
+    <button class="btn primary" id="qrModalClose" type="button">Done</button>
+  </div>
+</div>
+
+<!-- REPORT A PROBLEM MODAL -->
+<div id="bugModal" class="modal-backdrop hidden">
+  <div class="modal-card" style="text-align:left">
+    <h3>🐛 Report a problem</h3>
+    <p class="note" style="margin:0 0 10px">Tell us what happened (your room code and current screen are included automatically).</p>
+    <textarea id="bugText" placeholder="What went wrong?" maxlength="1500"></textarea>
+    <p class="note" id="bugStatus" style="margin:8px 0; min-height:18px; font-weight:bold"></p>
+    <div class="row" style="justify-content:flex-end">
+      <button class="btn ghost small" id="bugCancelBtn" type="button">Cancel</button>
+      <button class="btn primary small" id="bugSendBtn" type="button">Send report</button>
+    </div>
+  </div>
+</div>
+
+<div id="flash"><div class="msg" id="flashMsg"></div></div>
+
+<script>
+/* ============================================================
+   DOODLE HELPERS  — coordinate box is 0..100, origin top-left,
+   y grows down. Angles in arc()/star() are degrees clockwise
+   from east (0=right, 90=bottom, 180=left, 270=top).
+   ============================================================ */
+const DEG = Math.PI/180;
+function line(x1,y1,x2,y2){ return [[x1,y1],[x2,y2]]; }
+function poly(...pairs){ return pairs.map(p=>[p[0],p[1]]); }
+function shape(...pairs){ const p=pairs.map(q=>[q[0],q[1]]); p.push([pairs[0][0],pairs[0][1]]); return p; }
+function arc(cx,cy,r,d0,d1){
+  const span=Math.abs(d1-d0), steps=Math.max(10,Math.round(span/6)), pts=[];
+  for(let i=0;i<=steps;i++){ const d=d0+(d1-d0)*i/steps, a=d*DEG; pts.push([cx+r*Math.cos(a), cy+r*Math.sin(a)]); }
+  return pts;
+}
+function circle(cx,cy,r){ return arc(cx,cy,r,0,360); }
+function ellipse(cx,cy,rx,ry){
+  const steps=52, pts=[];
+  for(let i=0;i<=steps;i++){ const a=360*i/steps*DEG; pts.push([cx+rx*Math.cos(a), cy+ry*Math.sin(a)]); }
+  return pts;
+}
+function star(cx,cy,ro,ri,n){
+  const pts=[];
+  for(let i=0;i<=n*2;i++){ const r=i%2?ri:ro, a=(-90 + i*180/n)*DEG; pts.push([cx+r*Math.cos(a), cy+r*Math.sin(a)]); }
+  return pts;
+}
+function dot(cx,cy){ return arc(cx,cy,1.7,0,360); }
+
+/* ============================================================
+   ART + WORDS  (authored by the Fable creative agent)
+   ============================================================ */
+const DOODLES = {
+  house: { label:"House", difficulty:"easy", strokes:[
+    shape([20,90],[20,52],[80,52],[80,90]),
+    poly([14,52],[50,24],[86,52]),
+    shape([44,90],[44,66],[58,66],[58,90]),
+    shape([28,60],[38,60],[38,70],[28,70]),
+  ]},
+  sun: { label:"Sun", difficulty:"easy", strokes:[
+    circle(50,50,16),
+    line(72,50,82,50), line(66,66,73,73), line(50,72,50,82), line(34,66,27,73),
+    line(28,50,18,50), line(34,34,27,27), line(50,28,50,18), line(66,34,73,27),
+    dot(45,47), dot(55,47), arc(50,50,7,30,150),
+  ]},
+  star: { label:"Star", difficulty:"easy", strokes:[ star(50,52,34,14,5) ]},
+  heart: { label:"Heart", difficulty:"easy", strokes:[
+    arc(37.5,40,12.5,180,360), arc(62.5,40,12.5,180,360), poly([25,40],[50,80],[75,40]),
+  ]},
+  moon: { label:"Moon", difficulty:"easy", strokes:[
+    arc(50,50,30,90,270), arc(72.5,50,37.5,127,233),
+  ]},
+  balloon: { label:"Balloon", difficulty:"easy", strokes:[
+    ellipse(50,38,16,20), shape([50,58],[46,63],[54,63]), poly([50,63],[46,71],[54,80],[50,88]),
+  ]},
+  tree: { label:"Tree", difficulty:"easy", strokes:[
+    circle(50,38,24), shape([45,88],[45,60],[55,60],[55,88]), line(30,88,70,88),
+  ]},
+  lightning: { label:"Lightning", difficulty:"easy", strokes:[
+    shape([58,8],[34,50],[48,50],[38,90],[70,42],[54,42]),
+  ]},
+  cat: { label:"Cat", difficulty:"medium", strokes:[
+    circle(50,54,26),
+    poly([33,34],[27,10],[45,28]), poly([67,34],[73,10],[55,28]),
+    dot(41,50), dot(59,50), shape([47,60],[53,60],[50,64]),
+    arc(46,65,4,0,180), arc(54,65,4,0,180),
+    line(18,58,34,60), line(18,66,34,63), line(82,58,66,60), line(82,66,66,63),
+  ]},
+  fish: { label:"Fish", difficulty:"medium", strokes:[
+    ellipse(45,50,26,15), shape([70,50],[86,38],[86,62]), poly([37,36],[44,25],[52,36]),
+    dot(28,46), circle(14,32,3),
+  ]},
+  car: { label:"Car", difficulty:"medium", strokes:[
+    shape([10,72],[10,58],[24,58],[32,44],[66,44],[74,58],[90,58],[90,72]),
+    circle(30,74,9), circle(70,74,9), line(49,44,49,58),
+  ]},
+  boat: { label:"Boat", difficulty:"medium", strokes:[
+    shape([18,62],[82,62],[72,78],[28,78]),
+    line(50,62,50,20), shape([52,22],[52,58],[78,58]), shape([48,26],[48,58],[26,58]),
+    arc(25,84,6,180,360), arc(50,84,6,180,360), arc(75,84,6,180,360),
+  ]},
+  flower: { label:"Flower", difficulty:"medium", strokes:[
+    circle(50,40,8),
+    circle(66,40,9), circle(58,54,9), circle(42,54,9), circle(34,40,9), circle(42,26,9), circle(58,26,9),
+    line(50,63,50,90), ellipse(40,78,9,4), ellipse(60,72,9,4),
+  ]},
+  umbrella: { label:"Umbrella", difficulty:"medium", strokes:[
+    arc(50,50,34,180,360),
+    arc(27,50,11.3,0,180), arc(50,50,11.3,0,180), arc(73,50,11.3,0,180),
+    line(50,16,50,9), line(50,50,50,82), arc(44,82,6,0,180),
+  ]},
+  snowman: { label:"Snowman", difficulty:"medium", strokes:[
+    circle(50,73,16), circle(50,46,12), circle(50,27,8),
+    line(38,44,22,34), line(62,44,78,34),
+    dot(47,25), dot(53,25), shape([50,26],[50,30],[58,28]), dot(50,43), dot(50,49),
+  ]},
+  mushroom: { label:"Mushroom", difficulty:"medium", strokes:[
+    arc(50,46,30,180,360), line(20,46,80,46), poly([40,46],[38,82],[62,82],[60,46]),
+    circle(38,32,4), circle(56,26,4), circle(62,38,3.5),
+  ]},
+  icecream: { label:"Ice cream", difficulty:"medium", strokes:[
+    shape([35,48],[65,48],[50,90]), arc(50,48,15,180,360),
+    line(40,55,55,68), line(60,55,45,68), circle(50,29,4),
+  ]},
+  rocket: { label:"Rocket", difficulty:"hard", strokes:[
+    shape([40,66],[40,32],[50,12],[60,32],[60,66]),
+    shape([40,52],[28,76],[40,68]), shape([60,52],[72,76],[60,68]),
+    circle(50,34,6), poly([44,66],[46,78],[50,70],[54,80],[56,66]),
+  ]},
+  butterfly: { label:"Butterfly", difficulty:"hard", strokes:[
+    ellipse(50,52,4,16),
+    ellipse(33,42,15,13), ellipse(67,42,15,13), ellipse(36,66,11,10), ellipse(64,66,11,10),
+    line(48,36,41,24), line(52,36,59,24), dot(41,24), dot(59,24), dot(33,42), dot(67,42),
+  ]},
+  clock: { label:"Clock", difficulty:"hard", strokes:[
+    circle(50,50,32),
+    line(50,18,50,24), line(82,50,76,50), line(50,82,50,76), line(18,50,24,50),
+    line(50,50,50,28), line(50,50,61,44), dot(50,50),
+  ]},
+  cactus: { label:"Cactus", difficulty:"hard", strokes:[
+    poly([44,88],[44,30],[46,24],[54,24],[56,30],[56,88]),
+    poly([44,64],[28,64],[28,44]), arc(32,44,4,180,360), poly([36,44],[36,56],[44,56]),
+    poly([56,50],[72,50],[72,32]), arc(68,32,4,180,360), poly([64,32],[64,42],[56,42]),
+    line(28,88,72,88), line(44,74,40,74), line(56,70,60,70),
+  ]},
+  ghost: { label:"Ghost", difficulty:"hard", strokes:[
+    arc(50,42,22,180,360), line(28,42,28,78), line(72,42,72,78),
+    arc(35.3,78,7.3,0,180), arc(50,78,7.3,0,180), arc(64.7,78,7.3,0,180),
+    dot(43,40), dot(57,40), ellipse(50,52,4,6),
+  ]},
+};
+
+/* --- second Fable batch (25 more) --- */
+const DOODLES_2 = {
+  apple: { label:"Apple", difficulty:"easy", strokes:[
+    ellipse(50,58,25,25), line(50,34,52,20), ellipse(61,22,8,4),
+  ]},
+  cloud: { label:"Cloud", difficulty:"easy", strokes:[
+    line(28,66,74,66), arc(37,66,13,180,360), arc(55,66,18,180,360), arc(70,66,12,180,360),
+  ]},
+  diamond: { label:"Diamond", difficulty:"easy", strokes:[
+    shape([50,86],[16,44],[34,24],[66,24],[84,44]),
+    line(16,44,84,44), line(34,24,42,44), line(66,24,58,44), line(42,44,50,86), line(58,44,50,86),
+  ]},
+  kite: { label:"Kite", difficulty:"easy", strokes:[
+    shape([50,14],[76,46],[50,82],[24,46]), line(24,46,76,46), line(50,14,50,82),
+    poly([50,82],[56,90],[48,95],[54,99]),
+  ]},
+  egg: { label:"Egg", difficulty:"easy", strokes:[
+    ellipse(50,55,21,27), dot(42,48), dot(57,58), dot(50,66),
+  ]},
+  flag: { label:"Flag", difficulty:"easy", strokes:[
+    line(26,12,26,90), shape([26,16],[72,18],[68,28],[74,38],[26,40]), circle(26,12,2),
+  ]},
+  mountain: { label:"Mountain", difficulty:"easy", strokes:[
+    shape([8,84],[36,30],[54,56],[70,34],[92,84]),
+    poly([28,44],[36,30],[45,44]), poly([62,46],[70,34],[78,46]),
+  ]},
+  lollipop: { label:"Lollipop", difficulty:"easy", strokes:[
+    circle(50,34,20), circle(50,34,10), arc(50,34,15,270,80), line(50,54,50,90),
+  ]},
+  dog: { label:"Dog", difficulty:"medium", strokes:[
+    circle(50,50,24), shape([32,36],[20,42],[24,62],[36,54]), shape([68,36],[80,42],[76,62],[64,54]),
+    ellipse(50,62,13,9), dot(42,46), dot(58,46), circle(50,58,3),
+    poly([50,60],[50,68],[44,70]), poly([50,68],[56,70]),
+  ]},
+  duck: { label:"Duck", difficulty:"medium", strokes:[
+    ellipse(43,64,26,15), circle(70,44,13), shape([80,40],[93,42],[93,48],[80,50]),
+    arc(43,62,13,190,350), poly([17,60],[8,54],[14,68]), dot(72,40),
+  ]},
+  crab: { label:"Crab", difficulty:"medium", strokes:[
+    ellipse(50,58,26,15), line(30,64,14,74), line(32,70,16,82), line(70,64,86,74), line(68,70,84,82),
+    line(30,52,16,44), line(70,52,84,44),
+    shape([16,44],[6,40],[9,49],[18,49]), shape([84,44],[94,40],[91,49],[82,49]),
+    line(44,46,44,34), line(56,46,56,34), dot(44,33), dot(56,33), arc(50,58,9,20,160),
+  ]},
+  snail: { label:"Snail", difficulty:"medium", strokes:[
+    circle(58,50,18), circle(58,50,10), arc(58,50,4,0,270),
+    poly([70,66],[16,66],[11,58],[17,50],[30,52]), line(16,50,12,40), line(26,52,26,38), dot(12,40), dot(26,38),
+  ]},
+  bee: { label:"Bee", difficulty:"medium", strokes:[
+    ellipse(50,56,24,16), circle(78,54,10), line(26,56,14,56), line(46,42,44,70), line(58,43,56,69),
+    ellipse(46,36,13,8), ellipse(60,34,12,8), line(82,46,86,36), line(74,46,74,34), dot(80,52),
+  ]},
+  ladybug: { label:"Ladybug", difficulty:"medium", strokes:[
+    circle(50,56,26), arc(50,30,11,180,360), line(50,32,50,82),
+    line(26,44,14,38), line(24,56,10,56), line(26,68,14,76),
+    line(74,44,86,38), line(76,56,90,56), line(74,68,86,76),
+    dot(37,50), dot(63,50), dot(40,68), dot(60,68), dot(50,44),
+  ]},
+  pizza: { label:"Pizza Slice", difficulty:"medium", strokes:[
+    shape([22,22],[78,22],[50,84]), poly([22,22],[50,26],[78,22]),
+    circle(40,36,5), circle(58,40,5), circle(48,54,5),
+  ]},
+  cupcake: { label:"Cupcake", difficulty:"medium", strokes:[
+    shape([32,60],[68,60],[62,90],[38,90]),                 // wrapper
+    line(43,60,40,90), line(50,60,50,90), line(57,60,60,90), // wrapper ridges
+    arc(38,60,10,180,360), arc(52,60,11,180,360), arc(65,60,10,180,360), // frosting overhang bumps
+    arc(50,52,17,180,360),                                  // frosting dome mid
+    arc(50,44,11,180,360),                                  // frosting dome top
+    circle(50,30,4), line(50,26,53,18),                     // cherry + stem
+  ]},
+  mug: { label:"Coffee Mug", difficulty:"easy", strokes:[
+    shape([34,32],[66,32],[65,82],[35,82]),   // body
+    ellipse(50,32,16,4),                       // rim opening
+    arc(69,54,13,270,90),                      // handle outer
+    arc(69,54,7,270,90),                       // handle inner
+    poly([44,26],[48,19],[44,12]),             // steam
+    poly([56,26],[52,19],[56,12]),             // steam
+  ]},
+  key: { label:"Key", difficulty:"medium", strokes:[
+    circle(30,42,15), shape([44,38],[84,38],[84,46],[44,46]),
+    shape([72,46],[72,54],[78,54],[78,46]), shape([60,46],[60,52],[66,52],[66,46]), circle(30,42,6),
+  ]},
+  owl: { label:"Owl", difficulty:"hard", strokes:[
+    ellipse(50,56,25,31), poly([32,30],[38,13],[47,31]), poly([53,31],[62,13],[68,30]),
+    circle(39,44,11), circle(61,44,11), shape([46,50],[54,50],[50,58]),
+    arc(30,64,18,300,40), arc(70,64,18,140,240),
+    poly([42,86],[38,93],[47,93]), poly([58,86],[62,93],[53,93]), dot(39,44), dot(61,44),
+  ]},
+  elephant: { label:"Elephant", difficulty:"hard", strokes:[
+    ellipse(54,54,30,22), circle(28,46,18), poly([14,52],[7,64],[9,80],[18,82],[19,72]),
+    arc(38,44,15,90,270), line(15,60,9,72),
+    shape([36,72],[36,90],[46,90],[46,72]), shape([50,74],[50,90],[60,90],[60,74]), shape([64,72],[64,90],[74,90],[74,72]),
+    poly([82,50],[90,56],[88,66]), dot(24,44),
+  ]},
+  turtle: { label:"Turtle", difficulty:"hard", strokes:[
+    arc(50,50,28,180,360), line(22,50,78,50),
+    shape([50,26],[62,38],[56,50],[44,50],[38,38]), line(38,38,26,48), line(62,38,74,48),
+    ellipse(85,48,9,7), shape([66,50],[74,60],[62,60]), shape([28,50],[20,60],[32,60]),
+    poly([18,50],[10,53]), dot(88,46),
+  ]},
+  guitar: { label:"Guitar", difficulty:"hard", strokes:[
+    ellipse(50,66,24,20), ellipse(50,40,18,16), shape([46,12],[54,12],[54,26],[46,26]),
+    shape([47,26],[53,26],[53,40],[47,40]), circle(50,56,7), line(48,26,48,56), line(52,26,52,56),
+    dot(44,15), dot(44,20), dot(56,15), dot(56,20),
+  ]},
+  camera: { label:"Camera", difficulty:"hard", strokes:[
+    shape([18,38],[82,38],[82,78],[18,78]), shape([30,30],[50,30],[50,38],[30,38]),
+    circle(50,58,15), circle(50,58,8), shape([64,31],[76,31],[76,37],[64,37]), dot(24,34),
+  ]},
+  gift: { label:"Gift", difficulty:"hard", strokes:[
+    shape([22,48],[78,48],[78,86],[22,86]), shape([18,38],[82,38],[82,48],[18,48]),
+    line(50,38,50,86), ellipse(43,32,8,6), ellipse(57,32,8,6), dot(50,36),
+  ]},
+  crown: { label:"Crown", difficulty:"hard", strokes:[
+    shape([22,72],[22,50],[32,28],[43,50],[50,26],[57,50],[68,28],[78,50],[78,72]),
+    line(22,60,78,60), dot(32,28), dot(50,26), dot(68,28), dot(35,66), dot(50,66), dot(65,66),
+  ]},
+};
+Object.assign(DOODLES, DOODLES_2);
+
+/* --- creatures batch (30 more, Fable) --- */
+const DOODLES_A = {
+  bird: { label:"Bird", difficulty:"easy", strokes:[
+    ellipse(48,58,24,15), circle(70,40,11), shape([80,37],[91,40],[80,44]),
+    poly([24,54],[10,46],[16,58],[8,60],[22,62]), ellipse(46,56,11,7),
+    line(42,73,42,86), line(54,73,54,86), line(38,86,46,86), line(50,86,58,86), dot(73,38),
+  ]},
+  penguin: { label:"Penguin", difficulty:"easy", strokes:[
+    ellipse(50,56,22,32), ellipse(50,64,13,20), poly([29,44],[20,60],[28,72]), poly([71,44],[80,60],[72,72]),
+    shape([45,40],[55,40],[50,48]), line(41,87,32,91), line(59,87,68,91), dot(43,32), dot(57,32),
+  ]},
+  lion: { label:"Lion", difficulty:"medium", strokes:[
+    circle(50,52,32), circle(50,52,19), circle(34,32,6), circle(66,32,6),
+    dot(43,47), dot(57,47), shape([46,55],[54,55],[50,60]), arc(50,62,5,20,160),
+  ]},
+  bear: { label:"Bear", difficulty:"easy", strokes:[
+    circle(50,56,28), circle(29,34,10), circle(71,34,10), ellipse(50,66,12,9),
+    dot(40,50), dot(60,50), shape([46,63],[54,63],[50,67]), arc(50,70,4,30,150),
+  ]},
+  rabbit: { label:"Rabbit", difficulty:"easy", strokes:[
+    circle(50,64,23), ellipse(39,27,8,18), ellipse(61,27,8,18), dot(42,60), dot(58,60),
+    shape([46,68],[54,68],[50,73]), line(44,70,26,66), line(56,70,74,66),
+    poly([46,73],[46,80],[54,80],[54,73]), line(50,73,50,80),
+  ]},
+  frog: { label:"Frog", difficulty:"easy", strokes:[
+    ellipse(50,64,30,20), circle(36,42,10), circle(64,42,10), poly([24,78],[12,86],[26,88]), poly([76,78],[88,86],[74,88]),
+    arc(50,62,16,30,150), dot(36,42), dot(64,42), dot(44,56), dot(56,56),
+  ]},
+  pig: { label:"Pig", difficulty:"easy", strokes:[
+    circle(50,54,29), shape([31,32],[24,14],[44,26]), shape([69,32],[76,14],[56,26]),
+    ellipse(50,60,11,8), dot(46,60), dot(54,60), dot(37,46), dot(63,46),
+  ]},
+  cow: { label:"Cow", difficulty:"medium", strokes:[
+    ellipse(50,52,25,30), ellipse(17,45,9,5), ellipse(83,45,9,5), poly([38,23],[34,14],[26,12]), poly([62,23],[66,14],[74,12]),
+    ellipse(50,68,17,11), dot(41,44), dot(59,44), dot(43,68), dot(57,68), arc(50,73,5,30,150),
+  ]},
+  horse: { label:"Horse", difficulty:"hard", strokes:[
+    ellipse(54,56,26,15), poly([34,48],[26,24],[12,26],[10,34],[24,40],[30,60]), poly([21,24],[19,13],[26,22]),
+    line(38,68,36,88), line(48,70,48,88), line(62,70,62,88), line(72,68,74,88),
+    poly([80,52],[90,62],[86,78]), poly([28,25],[34,34],[36,46]), dot(16,30),
+  ]},
+  monkey: { label:"Monkey", difficulty:"medium", strokes:[
+    circle(50,50,27), circle(20,50,9), circle(80,50,9), ellipse(50,57,17,14), poly([43,25],[50,15],[57,25]),
+    dot(42,44), dot(58,44), dot(46,57), dot(54,57), arc(50,61,8,30,150),
+  ]},
+  fox: { label:"Fox", difficulty:"medium", strokes:[
+    shape([50,84],[20,54],[24,22],[42,38],[58,38],[76,22],[80,54]), line(28,28,36,40), line(72,28,64,40),
+    dot(40,52), dot(60,52), shape([46,70],[54,70],[50,76]), line(30,60,42,62), line(70,60,58,62),
+  ]},
+  panda: { label:"Panda", difficulty:"easy", strokes:[
+    circle(50,55,28), circle(28,33,10), circle(72,33,10), ellipse(40,51,7,9), ellipse(60,51,7,9),
+    dot(40,51), dot(60,51), shape([47,63],[53,63],[50,67]), arc(50,69,5,30,150),
+  ]},
+  giraffe: { label:"Giraffe", difficulty:"hard", strokes:[
+    ellipse(30,20,11,8), line(36,26,54,62), line(26,28,44,66), ellipse(60,74,26,13),
+    line(26,13,24,7), line(33,12,33,6), line(44,85,44,92), line(54,87,54,92), line(66,87,66,92), line(76,85,76,92),
+    line(85,72,91,82), dot(26,18), dot(44,52), dot(58,70),
+  ]},
+  snake: { label:"Snake", difficulty:"easy", strokes:[
+    poly([12,76],[18,64],[28,60],[38,66],[48,76],[58,78],[66,72],[70,60],[68,48],[64,40]),
+    ellipse(62,33,9,7), poly([70,29],[80,23]), line(80,23,86,26), line(80,23,84,18), dot(65,31),
+    dot(30,63), dot(45,72), dot(60,74),
+  ]},
+  dolphin: { label:"Dolphin", difficulty:"hard", strokes:[
+    shape([10,54],[24,40],[46,32],[68,34],[82,42],[92,48],[82,52],[68,58],[46,62],[26,62]),
+    poly([12,52],[8,42],[18,48]), poly([12,56],[8,66],[18,60]), poly([46,32],[54,16],[62,34]), poly([50,60],[46,74],[60,62]),
+    line(90,49,78,50), dot(76,44),
+  ]},
+  whale: { label:"Whale", difficulty:"medium", strokes:[
+    shape([10,58],[22,42],[48,36],[70,40],[80,50],[76,64],[50,72],[22,70]), poly([78,58],[90,46],[92,58],[84,62]),
+    line(38,34,34,22), line(38,34,42,22), dot(33,18), dot(43,18), line(76,56,58,62), dot(68,50),
+  ]},
+  shark: { label:"Shark", difficulty:"hard", strokes:[
+    shape([8,50],[26,40],[52,36],[74,42],[84,48],[74,56],[50,62],[26,60]), poly([84,48],[92,32],[86,49],[92,64],[80,54]),
+    poly([48,36],[56,18],[66,40]), poly([44,60],[38,76],[56,62]), poly([12,53],[18,57],[24,54],[30,58],[36,55]),
+    line(40,44,40,56), line(45,44,45,56), dot(19,46),
+  ]},
+  octopus: { label:"Octopus", difficulty:"medium", strokes:[
+    circle(50,42,26), poly([28,58],[22,70],[28,80],[20,88]), poly([40,64],[38,76],[44,86]), poly([52,66],[54,78],[48,88]),
+    poly([64,62],[68,74],[62,84]), poly([74,54],[82,66],[76,78],[84,86]), dot(42,42), dot(58,42), arc(50,50,4,30,150),
+  ]},
+  spider: { label:"Spider", difficulty:"medium", strokes:[
+    circle(50,58,16), circle(50,36,9),
+    poly([36,50],[20,38],[12,46]), poly([34,56],[16,54],[8,62]), poly([34,62],[18,68],[12,78]), poly([38,68],[26,80],[22,90]),
+    poly([64,50],[80,38],[88,46]), poly([66,56],[84,54],[92,62]), poly([66,62],[82,68],[88,78]), poly([62,68],[74,80],[78,90]),
+    dot(47,34), dot(53,34),
+  ]},
+  ant: { label:"Ant", difficulty:"hard", strokes:[
+    circle(25,48,10), circle(43,52,8), ellipse(67,58,17,12), poly([20,40],[14,30],[8,28]), poly([29,39],[28,28],[34,24]),
+    poly([38,58],[32,68],[26,78]), line(43,60,43,78), poly([48,58],[54,68],[58,78]), dot(22,46),
+  ]},
+  dragonfly: { label:"Dragonfly", difficulty:"hard", strokes:[
+    ellipse(50,56,4,29), circle(50,20,7), ellipse(29,40,20,6), ellipse(71,40,20,6), ellipse(31,52,17,5), ellipse(69,52,17,5),
+    line(46,70,54,70), line(46,77,54,77), dot(47,18), dot(53,18),
+  ]},
+  dinosaur: { label:"Dinosaur", difficulty:"hard", strokes:[
+    ellipse(50,66,26,14), line(32,26,38,54), line(21,26,28,56), ellipse(27,20,9,7), poly([74,62],[88,52],[92,42]),
+    line(38,78,38,91), line(48,80,48,91), line(58,80,58,91), line(68,78,68,91), line(18,21,24,23), dot(25,18),
+  ]},
+  dragon: { label:"Dragon", difficulty:"hard", strokes:[
+    poly([14,72],[26,60],[40,64],[54,56],[66,60],[76,50],[80,40]), poly([18,80],[30,70],[44,72],[58,66],[70,70],[82,58],[86,44]),
+    poly([80,40],[90,34],[92,42],[86,46]), poly([46,62],[40,36],[50,48],[54,32],[62,48],[70,40],[66,60]),
+    shape([14,72],[8,78],[16,80]), line(83,34,79,26), line(88,33,88,25), dot(85,38),
+  ]},
+  unicorn: { label:"Unicorn", difficulty:"hard", strokes:[
+    shape([16,44],[14,53],[26,57],[33,68],[39,86],[58,86],[53,58],[46,42],[40,33],[30,34],[24,39]), // head + neck profile
+    shape([36,33],[45,33],[46,9]),          // horn
+    line(40,20,45,19), line(41,26,46,25),   // horn stripes
+    poly([46,32],[53,19],[56,35]),          // ear
+    poly([46,40],[57,46],[50,55],[61,61],[53,71],[62,84]), // flowing mane
+    dot(29,44),                             // eye
+    dot(18,47),                             // nostril
+  ]},
+  seahorse: { label:"Seahorse", difficulty:"hard", strokes:[
+    poly([55,28],[60,40],[58,54],[50,66],[45,76],[48,85],[56,87],[60,80]), poly([42,28],[46,42],[44,54],[38,64],[35,74],[38,83]),
+    ellipse(48,22,9,8), poly([40,20],[28,22],[28,27],[41,28]), poly([46,15],[50,7],[54,15]), poly([58,42],[68,38],[66,50],[58,50]),
+    line(45,44,59,46), line(42,54,57,56), line(39,63,50,66), dot(47,20),
+  ]},
+  chicken: { label:"Chicken", difficulty:"medium", strokes:[
+    ellipse(54,60,26,18), circle(30,34,11), line(38,42,44,48), line(24,44,32,58), poly([23,25],[25,17],[29,24],[33,16],[37,25]),
+    shape([19,33],[10,36],[19,39]), poly([78,54],[92,42],[84,56],[92,56],[80,62]), ellipse(58,60,12,8),
+    line(46,78,46,88), line(60,78,60,88), line(42,88,50,88), line(56,88,64,88), dot(27,31),
+  ]},
+  sheep: { label:"Sheep", difficulty:"easy", strokes:[
+    circle(38,46,13), circle(54,42,13), circle(68,48,12), circle(62,62,12), circle(44,62,12),
+    ellipse(24,56,10,8), ellipse(15,50,4,3), line(42,74,42,87), line(60,74,60,87), dot(21,54),
+  ]},
+  mouse: { label:"Mouse", difficulty:"medium", strokes:[
+    shape([12,62],[28,46],[54,42],[74,48],[82,60],[68,74],[38,76],[20,72]), circle(58,34,10), circle(75,40,8),
+    poly([82,62],[92,68],[88,78],[78,82]), dot(28,56), dot(12,62), line(18,58,8,52), line(18,66,8,72),
+  ]},
+  hedgehog: { label:"Hedgehog", difficulty:"medium", strokes:[
+    shape([10,68],[20,58],[34,50],[54,48],[72,52],[82,64],[76,76],[30,78],[16,74]),
+    line(28,53,20,40), line(40,49,38,34), line(52,48,54,33), line(64,50,70,37), line(76,56,86,46),
+    line(34,78,34,86), line(62,78,62,86), dot(18,64), dot(10,68),
+  ]},
+  caterpillar: { label:"Caterpillar", difficulty:"easy", strokes:[
+    circle(20,58,11), circle(36,64,10), circle(52,66,10), circle(68,64,10), circle(82,58,9),
+    line(15,48,10,38), line(26,48,30,38), dot(17,55), dot(24,55), arc(20,60,4,30,150),
+    line(36,74,36,80), line(52,76,52,82), line(68,74,68,80),
+  ]},
+};
+Object.assign(DOODLES, DOODLES_A);
+
+/* --- objects / food / places batch (30 more, Fable) --- */
+const DOODLES_B = {
+  banana: { label:"Banana", difficulty:"easy", strokes:[
+    shape([26,14],[16,30],[13,48],[19,64],[33,76],[53,80],[72,74],[83,60],
+          [77,58],[60,64],[43,64],[29,56],[23,42],[26,26]),   // crescent body
+    line(26,14,29,7),                                          // stem
+    poly([24,42],[32,62],[52,70],[73,63]),                     // belly ridge
+  ]},
+  cherry: { label:"Cherry", difficulty:"easy", strokes:[
+    circle(36,66,13), circle(64,68,12), poly([38,53],[50,24]), poly([64,56],[50,24]), ellipse(58,22,9,4),
+  ]},
+  grapes: { label:"Grapes", difficulty:"medium", strokes:[
+    circle(38,40,9), circle(52,38,9), circle(66,40,9), circle(44,54,9), circle(60,54,9), circle(52,68,9),
+    line(52,29,52,12), ellipse(64,16,10,5),
+  ]},
+  strawberry: { label:"Strawberry", difficulty:"easy", strokes:[
+    shape([50,90],[28,72],[22,54],[30,42],[44,37],[56,37],[70,42],[78,54],[72,72]), // body
+    shape([32,40],[40,30],[46,38],[50,26],[54,38],[60,30],[68,40]),                 // leafy calyx
+    line(50,28,50,17),                                                              // stem
+    dot(40,54), dot(53,50), dot(63,57), dot(46,67), dot(58,68), dot(50,79),         // seeds
+  ]},
+  watermelon: { label:"Watermelon", difficulty:"medium", strokes:[
+    arc(50,34,40,0,180), line(10,34,90,34), arc(50,34,33,8,172), dot(50,60), dot(36,48), dot(64,48),
+  ]},
+  carrot: { label:"Carrot", difficulty:"medium", strokes:[
+    shape([40,28],[60,28],[50,88]), line(50,28,38,10), line(50,28,50,8), line(50,28,62,10),
+    line(44,44,57,44), line(46,58,55,58), line(48,72,53,72),
+  ]},
+  donut: { label:"Donut", difficulty:"medium", strokes:[
+    circle(50,50,34), circle(50,50,12), line(38,30,43,33), line(58,28,62,32), line(72,44,78,48), line(24,52,30,55),
+    line(40,70,45,67), line(62,68,67,72),
+  ]},
+  hamburger: { label:"Hamburger", difficulty:"hard", strokes:[
+    arc(50,44,34,180,360), line(16,44,84,44), poly([16,50],[26,54],[36,48],[46,54],[56,48],[66,54],[76,48],[84,52]),
+    shape([16,58],[84,58],[84,66],[16,66]), shape([18,70],[82,70],[80,82],[22,82]), dot(38,26), dot(52,20), dot(62,30),
+  ]},
+  cookie: { label:"Cookie", difficulty:"easy", strokes:[
+    circle(50,50,36), dot(38,40), dot(58,36), dot(66,54), dot(46,58), dot(34,58), dot(54,70),
+  ]},
+  teapot: { label:"Teapot", difficulty:"hard", strokes:[
+    ellipse(48,60,26,22), arc(48,40,15,180,360), line(34,40,62,40), circle(48,22,3),
+    poly([24,52],[12,38],[18,34],[30,44]), poly([73,50],[86,54],[86,66],[72,70]),
+  ]},
+  glasses: { label:"Glasses", difficulty:"easy", strokes:[
+    circle(32,50,15), circle(68,50,15), line(47,46,53,46), line(17,46,8,40), line(83,46,92,40),
+  ]},
+  hat: { label:"Hat", difficulty:"easy", strokes:[
+    ellipse(50,66,36,8), poly([32,66],[34,30],[66,30],[68,66]), line(33,54,67,54),
+  ]},
+  sock: { label:"Sock", difficulty:"medium", strokes:[
+    shape([40,12],[64,12],[64,56],[58,74],[40,80],[26,74],[24,64],[36,54],[40,48]),
+    line(40,20,64,20), line(40,28,64,28), line(40,34,64,34),
+  ]},
+  scissors: { label:"Scissors", difficulty:"hard", strokes:[
+    shape([40,62],[56,14],[62,20],[46,64]), shape([60,62],[44,14],[38,20],[54,64]), circle(36,74,10), circle(64,74,10), dot(50,40),
+  ]},
+  pencil: { label:"Pencil", difficulty:"easy", strokes:[
+    shape([40,14],[60,14],[60,64],[50,86],[40,64]), line(40,64,60,64), line(40,24,60,24), line(47,76,53,76),
+  ]},
+  book: { label:"Book", difficulty:"medium", strokes:[
+    poly([50,80],[14,72],[14,26],[50,34],[86,26],[86,72],[50,80]), line(50,34,50,80),
+    line(20,38,44,44), line(20,48,44,54), line(56,44,80,38), line(56,54,80,48),
+  ]},
+  lamp: { label:"Lamp", difficulty:"easy", strokes:[
+    shape([34,16],[66,16],[78,46],[22,46]), line(50,46,50,74), ellipse(50,78,20,6),
+  ]},
+  candle: { label:"Candle", difficulty:"easy", strokes:[
+    shape([40,38],[60,38],[60,82],[40,82]), ellipse(50,84,18,5), line(50,38,50,30), ellipse(50,22,5,8), line(44,38,44,50),
+  ]},
+  bell: { label:"Bell", difficulty:"easy", strokes:[
+    poly([30,70],[31,52],[38,37],[50,31],[62,37],[69,52],[70,70]),  // body
+    poly([22,70],[34,76],[50,72],[66,76],[78,70]),                  // flared wavy lip
+    line(30,70,22,70), line(70,70,78,70),                           // lip corners
+    circle(50,23,5), line(46,28,54,28),                             // top loop
+    circle(50,80,4),                                                // clapper
+  ]},
+  anchor: { label:"Anchor", difficulty:"medium", strokes:[
+    line(50,22,50,74), arc(50,52,26,25,155), circle(50,16,6), line(34,34,66,34), line(74,63,82,54), line(26,63,18,54),
+  ]},
+  ladder: { label:"Ladder", difficulty:"easy", strokes:[
+    line(34,10,34,90), line(66,10,66,90), line(34,22,66,22), line(34,36,66,36), line(34,50,66,50), line(34,64,66,64), line(34,78,66,78),
+  ]},
+  bicycle: { label:"Bicycle", difficulty:"hard", strokes:[
+    circle(28,64,17), circle(72,64,17), poly([28,64],[44,40],[64,40],[72,64]), poly([44,40],[52,64],[28,64]),
+    line(52,64,64,40), circle(52,64,4), poly([64,40],[62,32],[71,29]), line(38,36,50,36),
+  ]},
+  airplane: { label:"Airplane", difficulty:"medium", strokes:[
+    shape([50,8],[57,22],[57,74],[50,90],[43,74],[43,22]),          // fuselage w/ pointed nose + tail
+    shape([46,38],[10,58],[10,66],[46,50]),                         // left wing
+    shape([54,38],[90,58],[90,66],[54,50]),                         // right wing
+    shape([46,74],[32,84],[32,89],[46,80]),                         // left tailplane
+    shape([54,74],[68,84],[68,89],[54,80]),                         // right tailplane
+    line(44,26,56,26),                                              // cockpit
+  ]},
+  train: { label:"Train", difficulty:"hard", strokes:[
+    shape([58,72],[58,36],[80,36],[80,72]), shape([12,50],[58,50],[58,72],[12,72]), shape([18,50],[18,36],[28,36],[28,50]),
+    circle(22,78,7), circle(40,78,7), circle(58,78,7), circle(74,78,7), poly([12,68],[8,84],[18,84]),
+    shape([63,42],[75,42],[75,54],[63,54]), line(8,88,92,88),
+  ]},
+  castle: { label:"Castle", difficulty:"hard", strokes:[
+    poly([12,88],[12,28],[18,28],[18,34],[24,34],[24,28],[30,28],[30,88]), poly([70,88],[70,28],[76,28],[76,34],[82,34],[82,28],[88,28],[88,88]),
+    poly([30,46],[36,46],[36,40],[42,40],[42,46],[48,46],[48,40],[54,40],[54,46],[60,46],[60,40],[66,40],[66,46],[70,46]),
+    line(12,88,88,88), poly([42,88],[42,66],[50,58],[58,66],[58,88]), line(20,28,20,16), poly([20,16],[30,19],[20,22]),
+  ]},
+  bridge: { label:"Bridge", difficulty:"hard", strokes:[
+    line(8,42,92,42), line(8,50,92,50), arc(50,78,26,180,360), line(8,34,92,34),
+    line(25,34,25,42), line(50,34,50,42), line(75,34,75,42), poly([8,84],[20,80],[32,84],[44,80],[56,84],[68,80],[80,84],[92,80]),
+  ]},
+  tent: { label:"Tent", difficulty:"easy", strokes:[
+    shape([50,18],[12,84],[88,84]), poly([40,84],[50,52],[60,84]), line(50,52,50,84), line(8,84,92,84),
+  ]},
+  lighthouse: { label:"Lighthouse", difficulty:"hard", strokes:[
+    shape([36,84],[43,34],[57,34],[64,84]), shape([41,34],[59,34],[59,24],[41,24]), poly([39,24],[50,14],[61,24]),
+    line(41,50,59,50), line(39,64,61,64), shape([46,84],[46,72],[54,72],[54,84]), line(32,28,16,22), line(68,28,84,22),
+    poly([16,86],[30,82],[44,88],[60,82],[76,88],[86,84]),
+  ]},
+  windmill: { label:"Windmill", difficulty:"hard", strokes:[
+    shape([34,86],[42,40],[58,40],[66,86]), arc(50,40,9,180,360), line(50,34,28,12), line(50,34,72,12),
+    line(50,34,26,54), line(50,34,74,54), dot(50,34), shape([45,86],[45,70],[55,70],[55,86]), circle(50,58,4),
+  ]},
+  rainbow: { label:"Rainbow", difficulty:"easy", strokes:[
+    arc(50,82,40,180,360), arc(50,82,32,180,360), arc(50,82,24,180,360), ellipse(15,82,9,6), ellipse(85,82,9,6),
+  ]},
+};
+Object.assign(DOODLES, DOODLES_B);
+
+const WORDS = {
+  easy: ["dog","cat","sun","tree","house","car","fish","star","ball","cup",
+    "hat","book","chair","apple","banana","flower","clock","shoe","boat","moon",
+    "egg","door","spoon","sock","kite"],
+  medium: ["elephant","bicycle","guitar","penguin","rainbow","castle","dragon","pizza","robot","octopus",
+    "lighthouse","windmill","campfire","helicopter","sandwich","turtle","mermaid","telescope","volcano","spider",
+    "ladder","anchor","snail","whale","crab"],
+  hard: ["tornado","ferris wheel","hot air balloon","roller coaster","beehive","waterfall","skeleton","jellyfish","chandelier","scarecrow",
+    "hourglass","magnifying glass","birdcage","porcupine","cannon","stethoscope","drawbridge","iceberg","fountain","fireworks"],
+};
+
+/* ============================================================
+   STATE
+   ============================================================ */
+const $ = id => document.getElementById(id);
+const G = {
+  apiKey:"", model:"", rounds:6, secs:75, diff:"mixed", interval:6,
+  inputMode:"canvas",
+  drawMode:"mix", prefetch:null, roundToken:0, improvUsed:[], voice:true,
+  hasKey:false, plan:[], round:0, scoreYou:0, scoreAI:0,
+  stream:null, deviceId:"", flipH:true, flipV:false, drawSpeed:0.15, captureW:640,
+  usedDoodles:new Set(), usedWords:new Set(),
+  timerRAF:0, drawRAF:0, autoTimer:0, timeLeft:0, roundEnded:false, target:null, requesting:false,
+};
+
+/* --------- audio blips --------- */
+let AC=null;
+function beep(freq, dur=0.12, type="sine", vol=0.06){
+  try{ AC=AC||new (window.AudioContext||window.webkitAudioContext)();
+    const o=AC.createOscillator(), g=AC.createGain();
+    o.type=type; o.frequency.value=freq; o.connect(g); g.connect(AC.destination);
+    g.gain.setValueAtTime(vol,AC.currentTime); g.gain.exponentialRampToValueAtTime(0.0001,AC.currentTime+dur);
+    o.start(); o.stop(AC.currentTime+dur);
+  }catch(e){}
+}
+const sndGood=()=>{beep(660,.1,"triangle",.07);setTimeout(()=>beep(990,.16,"triangle",.07),90);};
+const sndBad =()=>beep(180,.22,"sawtooth",.05);
+const sndTick=()=>beep(1200,.03,"square",.03);
+
+/* ============================================================
+   CAMERA
+   ============================================================ */
+async function startCamera(deviceId){
+  if(G.stream){ G.stream.getTracks().forEach(t=>t.stop()); G.stream=null; }
+  const constraints = { audio:false, video: deviceId ? {deviceId:{exact:deviceId}} : {facingMode:"environment"} };
+  const stream = await navigator.mediaDevices.getUserMedia(constraints);
+  G.stream = stream;
+  const track = stream.getVideoTracks()[0];
+  G.deviceId = track.getSettings().deviceId || deviceId || "";
+  $("preview").srcObject = stream;
+  $("gameVideo").srcObject = stream;
+  return stream;
+}
+async function listCameras(){
+  const devices = await navigator.mediaDevices.enumerateDevices();
+  const cams = devices.filter(d=>d.kind==="videoinput");
+  [ $("cameraSelect"), $("cameraSelectGame") ].forEach(sel=>{
+    if(!sel) return;
+    sel.innerHTML="";
+    cams.forEach((c,i)=>{
+      const o=document.createElement("option");
+      o.value=c.deviceId; o.textContent=c.label || ("Camera "+(i+1));
+      if(c.deviceId===G.deviceId) o.selected=true;
+      sel.appendChild(o);
+    });
+    if(!cams.length){ const o=document.createElement("option"); o.textContent="No camera found"; sel.appendChild(o); }
+  });
+  return cams;
+}
+async function enableCamera(deviceId){
+  try{
+    await startCamera(deviceId);
+    await listCameras();
+    $("camNote").textContent = "Camera ready — choose your USB device above if needed.";
+  }catch(err){
+    $("camNote").innerHTML = "⚠️ Couldn’t open camera: "+err.message+
+      ". If you opened this file directly, serve it via <code>http://localhost</code> (see README) or use Chrome.";
+  }
+}
+$("enableCam").addEventListener("click", ()=> enableCamera($("cameraSelect").value||""));
+$("cameraSelect").addEventListener("change", e=> enableCamera(e.target.value));
+$("cameraSelectGame").addEventListener("change", async e=>{
+  try{ await startCamera(e.target.value); $("cameraSelect").value=G.deviceId; }
+  catch(err){ addBubble("feedHuman","sys","Couldn’t switch camera: "+err.message); }
+});
+
+/* --- camera flip (mirror / upside-down) applied to preview, game video, and the snapshot --- */
+function applyCamTransform(){
+  const t="scaleX("+(G.flipH?-1:1)+") scaleY("+(G.flipV?-1:1)+")";
+  ["preview","gameVideo"].forEach(id=>{ const el=$(id); if(el) el.style.transform=t; });
+  ["flipHBtn","flipHBtnSetup"].forEach(id=>{ const b=$(id); if(b) b.classList.toggle("on",G.flipH); });
+  ["flipVBtn","flipVBtnSetup"].forEach(id=>{ const b=$(id); if(b) b.classList.toggle("on",G.flipV); });
+}
+["flipHBtn","flipHBtnSetup"].forEach(id=>{ const b=$(id); if(b) b.addEventListener("click",()=>{ G.flipH=!G.flipH; applyCamTransform(); }); });
+["flipVBtn","flipVBtnSetup"].forEach(id=>{ const b=$(id); if(b) b.addEventListener("click",()=>{ G.flipV=!G.flipV; applyCamTransform(); }); });
+applyCamTransform();
+
+/* ============================================================
+   ON-SCREEN DRAWING CANVAS (mouse / touch / stylus)
+   Strokes live in normalized [0..1] coords so resizing never loses
+   quality and multiplayer can stream the exact same stroke objects.
+   ============================================================ */
+const DRAW_PAPER = "#fbfaf3";
+const D = {
+  canvas: $("drawCanvas"),
+  ctx: $("drawCanvas").getContext("2d"),
+  strokes: [],       // [{ color, size, eraser, pts:[[nx,ny],...] }]
+  current: null,
+  drawing: false,
+  pointerId: null,
+  color: "#1c1c30",
+  size: 6,           // base stroke width in 720px virtual space
+  eraser: false,
+  enabled: true,
+  onStrokeStart: null,
+  onStrokePoint: null,
+  onStrokeEnd: null,
+  onClear: null,
+  onUndo: null,
+};
+
+function fitDrawCanvas(){
+  const rect = D.canvas.getBoundingClientRect();
+  if(!rect.width || !rect.height) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = Math.round(rect.width * dpr), h = Math.round(rect.height * dpr);
+  if(D.canvas.width !== w || D.canvas.height !== h){
+    D.canvas.width = w; D.canvas.height = h;
+  }
+  redrawCanvas();
+}
+function fillDrawBg(ctx, w, h){
+  ctx.save();
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.fillStyle = DRAW_PAPER;
+  ctx.fillRect(0,0,w,h);
+  ctx.restore();
+}
+function renderStrokeOn(ctx, w, h, st){
+  if(!st || !st.pts || !st.pts.length) return;
+  const scale = w / 720;
+  const lw = Math.max(1.5, (st.eraser ? st.size * 2.2 : st.size) * scale);
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.strokeStyle = st.eraser ? DRAW_PAPER : st.color;
+  ctx.fillStyle = st.eraser ? DRAW_PAPER : st.color;
+  ctx.lineWidth = lw;
+  const pts = st.pts;
+  if(pts.length === 1){
+    ctx.beginPath();
+    ctx.arc(pts[0][0]*w, pts[0][1]*h, lw/2, 0, Math.PI*2);
+    ctx.fill();
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0]*w, pts[0][1]*h);
+    for(let i=1; i<pts.length-1; i++){
+      const mx = (pts[i][0] + pts[i+1][0]) * 0.5 * w;
+      const my = (pts[i][1] + pts[i+1][1]) * 0.5 * h;
+      ctx.quadraticCurveTo(pts[i][0]*w, pts[i][1]*h, mx, my);
+    }
+    const last = pts[pts.length-1];
+    ctx.lineTo(last[0]*w, last[1]*h);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+function redrawCanvas(){
+  const w = D.canvas.width, h = D.canvas.height;
+  if(!w || !h) return;
+  fillDrawBg(D.ctx, w, h);
+  for(const st of D.strokes) renderStrokeOn(D.ctx, w, h, st);
+  if(D.current) renderStrokeOn(D.ctx, w, h, D.current);
+}
+function canvasHasInk(){
+  return D.strokes.some(s => !s.eraser && s.pts.length > 0) || (D.current && !D.current.eraser && D.current.pts.length > 0);
+}
+function clearDrawCanvas(silent){
+  D.strokes = []; D.current = null; D.drawing = false; D.pointerId = null;
+  redrawCanvas();
+  if(!silent && D.onClear) D.onClear();
+}
+function undoDrawStroke(silent){
+  if(!D.strokes.length) return;
+  D.strokes.pop();
+  redrawCanvas();
+  if(!silent && D.onUndo) D.onUndo();
+}
+function canvasNormPt(e){
+  const r = D.canvas.getBoundingClientRect();
+  return [
+    Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)),
+    Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)),
+  ];
+}
+D.canvas.addEventListener("pointerdown", e=>{
+  if(!D.enabled || G.roundEnded) return;
+  if(e.button !== 0 && e.pointerType === "mouse") return;
+  e.preventDefault();
+  fitDrawCanvas();
+  D.drawing = true; D.pointerId = e.pointerId;
+  try{ D.canvas.setPointerCapture(e.pointerId); }catch(err){}
+  const pt = canvasNormPt(e);
+  D.current = { color: D.color, size: D.size, eraser: D.eraser, pts: [pt] };
+  renderStrokeOn(D.ctx, D.canvas.width, D.canvas.height, D.current);
+  if(D.onStrokeStart) D.onStrokeStart({ color: D.current.color, size: D.current.size, eraser: D.current.eraser, pt });
+});
+D.canvas.addEventListener("pointermove", e=>{
+  if(!D.drawing || e.pointerId !== D.pointerId || !D.current) return;
+  e.preventDefault();
+  const pt = canvasNormPt(e);
+  const prev = D.current.pts[D.current.pts.length-1];
+  if(Math.hypot(pt[0]-prev[0], pt[1]-prev[1]) < 0.0025) return; // avoid noisy duplicate points
+  D.current.pts.push(pt);
+  redrawCanvas();
+  if(D.onStrokePoint) D.onStrokePoint(pt);
+});
+function finishDrawStroke(e){
+  if(!D.drawing || (e && e.pointerId !== D.pointerId)) return;
+  D.drawing = false;
+  if(D.pointerId !== null){ try{ D.canvas.releasePointerCapture(D.pointerId); }catch(err){} }
+  D.pointerId = null;
+  if(D.current){
+    D.strokes.push(D.current);
+    D.current = null;
+    redrawCanvas();
+    if(D.onStrokeEnd) D.onStrokeEnd();
+  }
+}
+D.canvas.addEventListener("pointerup", finishDrawStroke);
+D.canvas.addEventListener("pointercancel", finishDrawStroke);
+
+/* --- toolbar wiring --- */
+function setEraser(on){
+  D.eraser = !!on;
+  $("eraserBtn").classList.toggle("on", D.eraser);
+  D.canvas.classList.toggle("erasing", D.eraser);
+}
+$("colorSwatches").addEventListener("click", e=>{
+  const btn = e.target.closest(".swatch"); if(!btn) return;
+  D.color = btn.dataset.color;
+  setEraser(false);
+  $("colorSwatches").querySelectorAll(".swatch").forEach(b=>b.classList.toggle("active", b===btn));
+});
+$("sizeBtns").addEventListener("click", e=>{
+  const btn = e.target.closest(".sizebtn"); if(!btn) return;
+  D.size = parseFloat(btn.dataset.size) || 6;
+  $("sizeBtns").querySelectorAll(".sizebtn").forEach(b=>b.classList.toggle("active", b===btn));
+});
+$("eraserBtn").addEventListener("click", ()=> setEraser(!D.eraser));
+$("undoBtn").addEventListener("click", ()=> undoDrawStroke(false));
+$("clearCanvasBtn").addEventListener("click", ()=> clearDrawCanvas(false));
+window.addEventListener("keydown", e=>{
+  if((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==="z" && !e.shiftKey){
+    if(!$("panelHuman").classList.contains("hidden") && G.inputMode==="canvas" && D.enabled && !G.roundEnded){
+      const tag = (document.activeElement && document.activeElement.tagName || "").toLowerCase();
+      if(tag !== "input" && tag !== "textarea"){ e.preventDefault(); undoDrawStroke(false); }
+    }
+  }
+});
+
+/* --- input mode (on-screen canvas vs. optional webcam) --- */
+function updateSetupInputUI(){
+  const mode = $("inputMode").value;
+  $("camSetupWrap").classList.toggle("hidden", mode !== "camera");
+  $("canvasSetupNote").classList.toggle("hidden", mode === "camera");
+}
+$("inputMode").addEventListener("change", ()=>{
+  G.inputMode = $("inputMode").value;
+  updateSetupInputUI();
+});
+updateSetupInputUI();
+
+async function applyHumanInputMode(mode){
+  G.inputMode = mode;
+  $("inputMode").value = mode;
+  updateSetupInputUI();
+  const isCanvas = mode === "canvas";
+  $("humanCanvasArea").classList.toggle("hidden", !isCanvas);
+  $("humanCamArea").classList.toggle("hidden", isCanvas);
+  $("modeCanvasBtn").classList.toggle("active", isCanvas);
+  $("modeCameraBtn").classList.toggle("active", !isCanvas);
+  $("drawShortcutHint").textContent = isCanvas ? "Tip: Ctrl+Z undoes your last stroke" : "Hold your sketch up to the camera";
+  $("humanNote").textContent = G.interval>0
+    ? (isCanvas
+        ? ("Claude auto-guesses every "+G.interval+"s as you draw on screen.")
+        : ("Claude auto-guesses every "+G.interval+"s. Hold your drawing up to the camera."))
+    : "Tap “Ask Claude now” whenever your drawing is ready.";
+  if(isCanvas){
+    setTimeout(fitDrawCanvas, 0);
+  } else if(!G.stream){
+    await enableCamera($("cameraSelect").value||"");
+    if(!G.stream) addBubble("feedHuman","sys","⚠️ Camera unavailable — switch back to On-screen to keep drawing.");
+  }
+}
+$("modeCanvasBtn").addEventListener("click", ()=> applyHumanInputMode("canvas"));
+$("modeCameraBtn").addEventListener("click", ()=> applyHumanInputMode("camera"));
+
+/* ============================================================
+   CLAUDE VISION
+   ============================================================ */
+function captureFrame(){
+  if(G.inputMode === "canvas"){
+    const maxW = G.captureW || 640;
+    const w = maxW, h = Math.round(maxW * 3 / 4);
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const ctx = c.getContext("2d");
+    fillDrawBg(ctx, w, h);
+    for(const st of D.strokes) renderStrokeOn(ctx, w, h, st);
+    if(D.current) renderStrokeOn(ctx, w, h, D.current);
+    return c.toDataURL("image/jpeg", 0.82).split(",")[1];
+  }
+  const v=$("gameVideo");
+  if(!v.videoWidth) return null;
+  const maxW=G.captureW||640, scale=Math.min(1, maxW/v.videoWidth);
+  const c=document.createElement("canvas");
+  c.width=Math.round(v.videoWidth*scale); c.height=Math.round(v.videoHeight*scale);
+  const ctx=c.getContext("2d");
+  // Apply the same flips the player sees so "what you see is what Claude sees".
+  ctx.save();
+  ctx.translate(G.flipH?c.width:0, G.flipV?c.height:0);
+  ctx.scale(G.flipH?-1:1, G.flipV?-1:1);
+  ctx.drawImage(v,0,0,c.width,c.height);
+  ctx.restore();
+  return c.toDataURL("image/jpeg",0.7).split(",")[1];
+}
+// Helper: true when either a browser API key is entered OR server-side Claude AI is enabled.
+function hasClaudeAccess(){
+  if($("apiKey").value.trim()) return true;
+  if(typeof MP !== "undefined" && MP.serverAI){
+    return !MP.serverAIPinRequired || !!$("aiPasscode").value.trim();
+  }
+  return false;
+}
+// One Messages API call; uses personal browser key directly, or /api/claude when Server AI is enabled.
+async function callClaude(content, maxTokens){
+  const directKey = (G.apiKey || $("apiKey").value || "").trim();
+  let res;
+  if(directKey){
+    res=await fetch("https://api.anthropic.com/v1/messages",{
+      method:"POST",
+      headers:{
+        "content-type":"application/json",
+        "x-api-key":directKey,
+        "anthropic-version":"2023-06-01",
+        "anthropic-dangerous-direct-browser-access":"true",
+      },
+      body:JSON.stringify({ model:G.model, max_tokens:maxTokens, messages:[{role:"user",content}] })
+    });
+  } else if(typeof MP !== "undefined" && MP.serverAI){
+    const headers = { "content-type":"application/json" };
+    const pin = ($("aiPasscode").value || "").trim();
+    if(pin) headers["x-ai-passcode"] = pin;
+    res=await fetch("/api/claude",{
+      method:"POST",
+      headers,
+      body:JSON.stringify({ model:G.model, max_tokens:maxTokens, messages:[{role:"user",content}] })
+    });
+  } else {
+    throw new Error("No Anthropic API key configured.");
+  }
+  if(!res.ok){
+    let msg=res.status+" "+res.statusText;
+    try{ const j=await res.json(); if(j.error&&j.error.message) msg=j.error.message; }catch(e){}
+    throw new Error(msg);
+  }
+  const data=await res.json();
+  const block=(data.content||[]).find(b=>b.type==="text");
+  return (block&&block.text||"").trim();
+}
+async function askClaude(){
+  const b64=captureFrame();
+  if(!b64) throw new Error(G.inputMode==="canvas" ? "canvas not ready" : "camera not ready");
+  const prompt = G.inputMode === "canvas"
+    ? "We are playing Pictionary. This is a digital drawing sketched with a mouse or finger on a light canvas. In 1-2 words, what is the drawing MOST likely meant to depict? Reply with ONLY your single best guess in lowercase, no punctuation, no explanation."
+    : "We are playing Pictionary. This is a webcam photo of a hand-drawn sketch on paper. Ignore the hand, background, paper edges and any glare. In 1-2 words, what is the sketch MOST likely meant to depict? Reply with ONLY your single best guess in lowercase, no punctuation, no explanation.";
+  const text=await callClaude([
+    {type:"image",source:{type:"base64",media_type:"image/jpeg",data:b64}},
+    {type:"text",text:prompt}
+  ], 24);
+  return text.toLowerCase();
+}
+
+/* ============================================================
+   IMPROVISED DRAWINGS — Claude invents a new doodle as JSON
+   strokes in the same 0..100 box the built-in library uses.
+   ============================================================ */
+const IMPROV_DIFF = {
+  easy:"EASY: a common, simple object, animal or food a child could guess.",
+  medium:"MEDIUM: a familiar thing that needs a few details to recognize.",
+  hard:"HARD: a trickier thing, place or two-word idea, but still drawable as a simple line sketch.",
+};
+function improvPrompt(diff, avoid){
+  return [
+    "We are playing Pictionary and you are the one drawing.",
+    "Invent ONE thing to draw. Difficulty — "+IMPROV_DIFF[diff],
+    avoid.length ? ("Do NOT pick any of these (already used): "+avoid.join(", ")+".") : "",
+    "Draw it as a clean, recognizable black-ink line doodle on a 100x100 canvas: x runs 0..100 left to right, y runs 0..100 top to bottom. Keep everything between 5 and 95.",
+    "Use 3 to 25 strokes. No letters, numbers, words or symbols in the drawing.",
+    "Strokes are revealed one by one in order while the other player guesses, so draw the main outline first and small details last.",
+    "Stroke formats (use any mix):",
+    '  {"poly":[[x,y],[x,y],...]}   open line through points',
+    '  {"shape":[[x,y],[x,y],...]}  closed outline (last point joins the first)',
+    '  {"circle":[cx,cy,r]}',
+    '  {"ellipse":[cx,cy,rx,ry]}',
+    '  {"arc":[cx,cy,r,startDeg,endDeg]}  degrees clockwise from east: 0=right, 90=down, 180=left, 270=up',
+    '  {"dot":[x,y]}',
+    'Reply with ONLY this JSON and nothing else: {"word":"<the thing, 1-3 words>","answers":["<synonym>","..."],"strokes":[ ... ]}',
+  ].filter(Boolean).join("\n");
+}
+const num=(v,lo,hi)=>{ const n=Number(v); if(!isFinite(n)) throw new Error("bad number"); return Math.min(hi,Math.max(lo,n)); };
+const pt=p=>{ if(!Array.isArray(p)||p.length<2) throw new Error("bad point"); return [num(p[0],0,100),num(p[1],0,100)]; };
+function parseImprov(text){
+  const s=text.indexOf("{"), e=text.lastIndexOf("}");
+  if(s<0||e<=s) throw new Error("no drawing in reply");
+  const j=JSON.parse(text.slice(s,e+1));
+  const word=String(j.word||"").replace(/[^A-Za-z ' -]/g,"").trim();
+  if(!word) throw new Error("no word in reply");
+  const strokes=[];
+  for(const st of (Array.isArray(j.strokes)?j.strokes:[]).slice(0,40)){
+    try{
+      let pts=null;
+      if(Array.isArray(st)) pts=st.slice(0,80).map(pt);
+      else if(st.poly) pts=st.poly.slice(0,80).map(pt);
+      else if(st.shape){ pts=st.shape.slice(0,80).map(pt); if(pts.length) pts.push(pts[0].slice()); }
+      else if(st.circle){ const a=st.circle; pts=circle(num(a[0],0,100),num(a[1],0,100),num(a[2],0.5,50)); }
+      else if(st.ellipse){ const a=st.ellipse; pts=ellipse(num(a[0],0,100),num(a[1],0,100),num(a[2],0.5,50),num(a[3],0.5,50)); }
+      else if(st.arc){ const a=st.arc; pts=arc(num(a[0],0,100),num(a[1],0,100),num(a[2],0.5,50),num(a[3],-720,720),num(a[4],-720,720)); }
+      else if(st.dot){ pts=dot(num(st.dot[0],0,100),num(st.dot[1],0,100)); }
+      if(pts&&pts.length>=2) strokes.push(pts);
+    }catch(err){ /* skip one bad stroke, keep the rest */ }
+  }
+  if(strokes.length<2) throw new Error("drawing came back empty");
+  const answers=[word,...(Array.isArray(j.answers)?j.answers:[])].map(a=>String(a).trim()).filter(Boolean).slice(0,6);
+  return {word, answers, strokes};
+}
+async function improviseDoodle(){
+  const diff = G.diff==="mixed" ? ["easy","medium","hard"][Math.floor(Math.random()*3)] : G.diff;
+  const avoid=[...G.improvUsed];
+  const text=await callClaude([{type:"text",text:improvPrompt(diff,avoid)}], 3000);
+  const d=parseImprov(text);
+  G.improvUsed.push(d.word.toLowerCase());
+  const label=d.word.charAt(0).toUpperCase()+d.word.slice(1);
+  return {kind:"ai", key:d.word.toLowerCase(), label, difficulty:diff, strokes:d.strokes,
+          word:label, answers:d.answers, improvised:true};
+}
+// Next drawing for a "Claude draws" round. Never rejects: a failed improvisation
+// falls back to a library doodle and carries a note explaining why.
+async function nextAIDrawing(){
+  const improv = hasClaudeAccess() && (G.drawMode==="improv" || (G.drawMode==="mix" && Math.random()<0.5));
+  if(improv){
+    try{ return await improviseDoodle(); }
+    catch(err){ const d=pickDoodle(); d.note="Improvised drawing failed ("+err.message+"), so Claude used a library drawing."; return d; }
+  }
+  return pickDoodle();
+}
+// Start fetching the drawing for the next "Claude draws" round, if one is still ahead.
+function prefetchFrom(i){
+  G.prefetch = G.plan.slice(i).includes("ai") ? nextAIDrawing() : null;
+}
+
+/* ============================================================
+   MATCHING
+   ============================================================ */
+function norm(s){ return (s||"").toLowerCase().replace(/[^a-z ]/g,"").replace(/\s+/g," ").trim(); }
+function singular(w){ return w.replace(/ies$/,"y").replace(/(ses|xes|zes|ches|shes)$/,m=>m.slice(0,-2)).replace(/s$/,""); }
+function matches(guess,target){
+  const g=norm(guess), t=norm(target);
+  if(!g||!t) return false;
+  if(g===t) return true;
+  const gs=g.split(" ").map(singular), ts=t.split(" ").map(singular);
+  const gj=gs.join(" "), tj=ts.join(" ");
+  if(gj===tj) return true;
+  // target is one word contained in guess (or vice-versa) as a whole token
+  const tset=new Set(ts);
+  if(ts.length===1 && gs.includes(ts[0]) && ts[0].length>=3) return true;
+  if(gs.length===1 && ts.includes(gs[0]) && gs[0].length>=3) return true;
+  if(gj.includes(tj) && tj.length>=4) return true;
+  if(tj.includes(gj) && gj.length>=4) return true;
+  return false;
+}
+// Match a guess against every acceptable answer for the current target
+// (case-insensitive via norm; e.g. doodle key "icecream" OR label "Ice cream").
+function hitTarget(guess){
+  const answers = (G.target && G.target.answers) || (G.target ? [G.target.word] : []);
+  return answers.some(a=>matches(guess,a));
+}
+
+/* ============================================================
+   VOICE GUESSING (Claude-draws rounds) — Web Speech API.
+   Listens continuously; checks interim words for a fast hit and
+   logs each finished phrase as a guess. Chrome stops listening
+   after silence, so it restarts itself while the round is live.
+   ============================================================ */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const V = { rec:null, want:false };
+function setVoiceStatus(text){ const el=$("voiceStatus"); if(el) el.textContent=text; }
+function updateVoiceBtn(){
+  const b=$("voiceBtn"); if(!b) return;
+  b.classList.toggle("on", G.voice && !!SR);
+  b.textContent = G.voice ? "🎤 Voice on" : "🎤 Voice off";
+  if(!SR){ b.disabled=true; setVoiceStatus("Voice guessing needs Chrome or Edge."); }
+}
+function startVoice(){
+  if(!SR || !G.voice || G.roundEnded) return;
+  V.want=true;
+  if(V.rec) return;
+  const r=new SR();
+  r.lang="en-US"; r.continuous=true; r.interimResults=true; r.maxAlternatives=3;
+  r.onresult=e=>{
+    if(G.roundEnded || V.rec!==r) return;
+    for(let i=e.resultIndex;i<e.results.length;i++){
+      const res=e.results[i];
+      const alts=[...Array(res.length)].map((_,k)=>res[k].transcript.trim()).filter(Boolean);
+      if(!alts.length) continue;
+      const hit=alts.find(t=>hitTarget(t));
+      if(hit){ addBubble("feedAI","me","🎤 You: “"+hit+"”"); stopVoice(); endRound(true); return; }
+      if(res.isFinal){ addBubble("feedAI","me","🎤 You: “"+alts[0]+"”"); addBubble("feedAI","miss","Nope — keep guessing!"); setVoiceStatus("Listening…"); }
+      else setVoiceStatus("Hearing: “"+alts[0]+"”");
+    }
+  };
+  r.onerror=e=>{
+    if(e.error==="not-allowed"||e.error==="service-not-allowed"){
+      V.want=false; setVoiceStatus("Microphone blocked. Allow the mic in the address bar, then tap Voice.");
+    } else if(e.error==="audio-capture"){
+      V.want=false; setVoiceStatus("No microphone found.");
+    } // "no-speech" / "aborted" / "network": onend restarts it if still wanted
+  };
+  r.onend=()=>{
+    if(V.rec===r) V.rec=null;
+    if(V.want && !G.roundEnded) setTimeout(startVoice,250);
+  };
+  try{ r.start(); V.rec=r; setVoiceStatus("Listening… say your guess"); }
+  catch(err){ setVoiceStatus("Couldn’t start the mic: "+err.message); }
+}
+function stopVoice(){
+  V.want=false;
+  const r=V.rec; V.rec=null;
+  if(r){ try{ r.abort(); }catch(e){} }
+  if(G.voice && SR) setVoiceStatus("");
+}
+$("voiceBtn").addEventListener("click", ()=>{
+  G.voice=!G.voice; updateVoiceBtn();
+  if(G.voice) startVoice(); else { stopVoice(); setVoiceStatus(""); }
+});
+updateVoiceBtn();
+
+/* ============================================================
+   PROGRESSIVE SKETCH RENDERER
+   ============================================================ */
+const paper=$("paper"), pctx=paper.getContext("2d");
+let sketchSeq=[], sketchLen=[], sketchTotal=0, sketchStart=0, sketchDur=0, sketchDone=false;
+
+function fitCanvas(){
+  const rect=paper.getBoundingClientRect();
+  const dpr=Math.min(2,window.devicePixelRatio||1);
+  paper.width=Math.round(rect.width*dpr); paper.height=Math.round(rect.width*dpr);
+  pctx.setTransform(dpr*rect.width/560,0,0,dpr*rect.width/560,0,0); // draw in a 560-unit space
+}
+function paperBg(){
+  pctx.save(); pctx.setTransform(1,0,0,1,0,0);
+  pctx.fillStyle="#fbfaf3"; pctx.fillRect(0,0,paper.width,paper.height);
+  pctx.restore();
+}
+function mapPt(p){ const pad=560*0.10, s=(560-2*pad)/100; return [pad+p[0]*s, pad+p[1]*s]; }
+function buildSeq(strokes){
+  const seq=[];
+  for(const st of strokes){ st.forEach((p,i)=> seq.push({p:mapPt(p), move:i===0})); }
+  return seq;
+}
+// Reveal the sketch up to a cumulative PATH LENGTH L (in 560-space units),
+// interpolating the final partial segment so the pen moves at a constant speed.
+function drawUpToLen(L){
+  paperBg();
+  pctx.lineJoin="round"; pctx.lineCap="round"; pctx.strokeStyle="#1c1c30"; pctx.lineWidth=3.2;
+  let started=false, used=0;
+  pctx.beginPath();
+  for(let i=0;i<sketchSeq.length;i++){
+    const s=sketchSeq[i];
+    if(s.move){ if(started) pctx.stroke(); pctx.beginPath(); pctx.moveTo(s.p[0],s.p[1]); started=true; continue; }
+    const seg=sketchLen[i];
+    if(used+seg<=L){ pctx.lineTo(s.p[0],s.p[1]); used+=seg; }
+    else {
+      const prev=sketchSeq[i-1].p, t=seg>0?(L-used)/seg:0;
+      pctx.lineTo(prev[0]+(s.p[0]-prev[0])*t, prev[1]+(s.p[1]-prev[1])*t);
+      if(started) pctx.stroke();
+      return;
+    }
+  }
+  if(started) pctx.stroke();
+}
+function startSketch(doodle){
+  fitCanvas();
+  sketchSeq=buildSeq(doodle.strokes);
+  // per-point segment lengths (pen-up moves count as 0) so we pace by pixels, not point count —
+  // a circle's many points no longer make it crawl.
+  sketchLen=sketchSeq.map((s,i)=> (i>0 && !s.move)
+    ? Math.hypot(s.p[0]-sketchSeq[i-1].p[0], s.p[1]-sketchSeq[i-1].p[1]) : 0);
+  sketchTotal=sketchLen.reduce((a,b)=>a+b,0);
+  sketchDone=false;
+  let drawn=0, last=null;
+  paperBg();
+  cancelAnimationFrame(G.drawRAF);
+  // Accumulate drawn length each frame at the CURRENT pen speed (560-units/ms),
+  // so moving the speed slider takes effect immediately — even mid-draw.
+  const step=(now)=>{
+    if(last===null) last=now;
+    drawn += (now-last)*G.drawSpeed; last=now;
+    if(drawn>=sketchTotal || sketchDone){ sketchDone=true; drawUpToLen(sketchTotal); return; }
+    drawUpToLen(drawn);
+    G.drawRAF=requestAnimationFrame(step);
+  };
+  G.drawRAF=requestAnimationFrame(step);
+}
+function revealSketch(){ sketchDone=true; cancelAnimationFrame(G.drawRAF); drawUpToLen(sketchTotal); }
+
+/* ============================================================
+   TIMER
+   ============================================================ */
+function startTimer(spanEl, fillEl){
+  const total=G.secs; G.timeLeft=total;
+  const t0=performance.now(); let lastWhole=total;
+  cancelAnimationFrame(G.timerRAF);
+  const tick=()=>{
+    const el=(performance.now()-t0)/1000;
+    G.timeLeft=Math.max(0,total-el);
+    const whole=Math.ceil(G.timeLeft);
+    spanEl.textContent=whole;
+    fillEl.style.width=(G.timeLeft/total*100)+"%";
+    if(whole!==lastWhole && whole<=5 && whole>0){ sndTick(); }
+    lastWhole=whole;
+    if(G.timeLeft<=0){ endRound(false); return; }
+    if(!G.roundEnded) G.timerRAF=requestAnimationFrame(tick);
+  };
+  G.timerRAF=requestAnimationFrame(tick);
+}
+
+/* ============================================================
+   FEED / FLASH
+   ============================================================ */
+function addBubble(feedId, cls, text){
+  const f=$(feedId), b=document.createElement("div");
+  b.className="bubble "+cls; b.textContent=text; f.appendChild(b); f.scrollTop=f.scrollHeight;
+  return b;
+}
+function flash(text,color){
+  const el=$("flash"), m=$("flashMsg");
+  m.textContent=text; m.style.color=color; el.style.display="flex";
+  setTimeout(()=>{ el.style.display="none"; }, 850);
+}
+
+/* ============================================================
+   ROUND FLOW
+   ============================================================ */
+function pickDoodle(){
+  let keys=Object.keys(DOODLES);
+  if(G.diff!=="mixed") keys=keys.filter(k=>DOODLES[k].difficulty===G.diff);
+  if(!keys.length) keys=Object.keys(DOODLES);
+  let pool=keys.filter(k=>!G.usedDoodles.has(k));
+  if(!pool.length){ G.usedDoodles.clear(); pool=keys; }
+  const k=pool[Math.floor(Math.random()*pool.length)];
+  G.usedDoodles.add(k);
+  const d=DOODLES[k];
+  return {kind:"ai", key:k, label:d.label, difficulty:d.difficulty, strokes:d.strokes,
+          word:d.label, answers:[k, d.label]};
+}
+function pickWord(){
+  let pool;
+  if(G.diff==="mixed") pool=[...WORDS.easy,...WORDS.medium,...WORDS.hard];
+  else pool=WORDS[G.diff].slice();
+  let fresh=pool.filter(w=>!G.usedWords.has(w));
+  if(!fresh.length){ G.usedWords.clear(); fresh=pool; }
+  const w=fresh[Math.floor(Math.random()*fresh.length)];
+  G.usedWords.add(w);
+  const diff = WORDS.easy.includes(w)?"easy":WORDS.medium.includes(w)?"medium":"hard";
+  return {kind:"human", word:w, difficulty:diff, answers:[w]};
+}
+function updateScores(){ $("scoreYou").textContent=G.scoreYou; $("scoreAI").textContent=G.scoreAI; }
+
+async function startRound(){
+  G.roundEnded=false; G.requesting=false;
+  const token=G.roundToken;
+  clearInterval(G.autoTimer); cancelAnimationFrame(G.drawRAF);
+  const type=G.plan[G.round];
+  $("roundNum").textContent=G.round+1;
+  $("panelAI").classList.add("hidden"); $("panelHuman").classList.add("hidden");
+
+  if(type==="ai"){
+    $("modeLabel").textContent="Claude draws · You guess";
+    $("panelAI").classList.remove("hidden");
+    $("feedAI").innerHTML=""; $("guessInput").value=""; $("guessInput").disabled=true;
+    $("timeAI").textContent=G.secs; $("fillAI").style.width="100%";
+    fitCanvas(); paperBg();
+    // Hold the round (no timer, no guesses) until the drawing is ready.
+    G.roundEnded=true;
+    const wait=addBubble("feedAI","sys","Claude is thinking of something to draw…");
+    const d=await (G.prefetch || nextAIDrawing());
+    if(token!==G.roundToken) return;           // game was restarted while waiting
+    prefetchFrom(G.round+1);                    // get the next drawing ready in the background
+    G.roundEnded=false; G.target=d;
+    wait.remove();
+    if(d.note) addBubble("feedAI","sys","⚠️ "+d.note);
+    $("guessInput").disabled=false;
+    addBubble("feedAI","sys","Claude picked a word and started sketching…");
+    startSketch(d);
+    startTimer($("timeAI"),$("fillAI"));
+    updateVoiceBtn(); startVoice();
+    setTimeout(()=>$("guessInput").focus(),50);
+  } else {
+    $("modeLabel").textContent="You draw · Claude guesses";
+    $("panelHuman").classList.remove("hidden");
+    $("feedHuman").innerHTML="";
+    clearDrawCanvas(true); setEraser(false); D.enabled=true;
+    applyHumanInputMode(G.inputMode);
+    const w=pickWord(); G.target=w;
+    $("secretWord").textContent=w.word.toUpperCase();
+    $("secretDiff").textContent="difficulty: "+w.difficulty;
+    $("aiStatus").innerHTML='<span class="pill"><span class="dot" style="background:var(--ai)"></span>'+(G.inputMode==="canvas"?"Start drawing — Claude is watching…":"Claude is watching…")+'</span>';
+    startTimer($("timeHuman"),$("fillHuman"));
+    if(G.interval>0){ G.autoTimer=setInterval(()=>doAIGuess(true), G.interval*1000); setTimeout(()=>doAIGuess(true), G.inputMode==="canvas"?2500:1500); }
+  }
+}
+
+async function doAIGuess(auto){
+  if(G.roundEnded||G.requesting) return;
+  if(!G.hasKey){ return; }
+  if(G.inputMode==="canvas" && !canvasHasInk()){
+    if(!auto) addBubble("feedHuman","sys","Draw something on the canvas first!");
+    return;
+  }
+  G.requesting=true;
+  $("aiStatus").innerHTML='<span class="spinner"></span><span>Claude is thinking…</span>';
+  try{
+    const guess=await askClaude();
+    if(G.roundEnded) return;
+    const hit=hitTarget(guess);
+    addBubble("feedHuman", hit?"hit":"miss", "Claude: “"+guess+"”");
+    if(hit){ endRound(true,"ai"); return; }
+    $("aiStatus").innerHTML='<span class="pill"><span class="dot" style="background:var(--ai)"></span>Not it yet — keep drawing</span>';
+  }catch(err){
+    addBubble("feedHuman","sys","⚠️ "+err.message);
+    $("aiStatus").innerHTML='<span class="pill"><span class="dot" style="background:var(--bad)"></span>API error — check key/model</span>';
+    if(!auto) {} // manual: surface error only
+  }finally{ G.requesting=false; }
+}
+
+function endRound(success, winner){
+  if(G.roundEnded) return;
+  G.roundEnded=true;
+  D.enabled=false; finishDrawStroke();
+  stopVoice();
+  cancelAnimationFrame(G.timerRAF); cancelAnimationFrame(G.drawRAF); clearInterval(G.autoTimer);
+  const type=G.plan[G.round];
+  const bonus=Math.max(0,Math.round(G.timeLeft));
+  const pts=50+bonus;
+
+  if(type==="ai"){
+    revealSketch();
+    $("guessInput").disabled=true;
+    if(success){ G.scoreYou+=pts; sndGood(); flash("+"+pts+" You!","var(--you)");
+      addBubble("feedAI","hit","✓ Correct! It was “"+G.target.label+"”. +"+pts); }
+    else { sndBad(); flash("It was “"+G.target.label+"”","var(--muted)");
+      addBubble("feedAI","sys","Time! It was “"+G.target.label+"”."); }
+    if(G.target.improvised) addBubble("feedAI","sys","✨ Claude improvised this drawing.");
+  } else {
+    if(success && winner==="ai"){ G.scoreAI+=pts; sndGood(); flash("Claude got it! +"+pts,"var(--ai)");
+      addBubble("feedHuman","hit","✓ Claude guessed “"+G.target.word+"” — +"+pts+" to Claude");
+      $("aiStatus").innerHTML='<span class="pill"><span class="dot" style="background:var(--good)"></span>Claude nailed it!</span>'; }
+    else if(success && winner==="skip"){ sndBad(); addBubble("feedHuman","sys","Skipped — the word was “"+G.target.word+"”."); }
+    else { sndBad(); flash("Time!","var(--muted)");
+      addBubble("feedHuman","sys","Time! Claude never got “"+G.target.word+"”.");
+      $("aiStatus").innerHTML='<span class="pill"><span class="dot" style="background:var(--bad)"></span>Claude ran out of time</span>'; }
+  }
+  updateScores();
+  setTimeout(nextRound, 2100);
+}
+
+function nextRound(){
+  G.round++;
+  if(G.round>=G.plan.length){ gameOver(); return; }
+  startRound();
+}
+
+function gameOver(){
+  $("stage").style.display="none"; $("topbar").style.display="none";
+  $("finalYou").textContent=G.scoreYou; $("finalAI").textContent=G.scoreAI;
+  let txt;
+  if(G.scoreYou>G.scoreAI) txt="🏆 You win! Nicely drawn and well guessed.";
+  else if(G.scoreAI>G.scoreYou) txt="🤖 Claude wins this round. Rematch?";
+  else txt="🤝 A perfect tie!";
+  $("winnerText").textContent=txt;
+  $("over").style.display="block";
+  if(G.scoreYou>=G.scoreAI) sndGood(); else sndBad();
+}
+
+/* ============================================================
+   GUESS INPUT (AI-draws mode)
+   ============================================================ */
+$("guessForm").addEventListener("submit", e=>{
+  e.preventDefault();
+  if(G.roundEnded) return;
+  const val=$("guessInput").value.trim();
+  if(!val) return;
+  $("guessInput").value="";
+  addBubble("feedAI","me","You: “"+val+"”");
+  if(hitTarget(val)) endRound(true);
+  else addBubble("feedAI","miss","Nope — keep guessing!");
+});
+$("revealBtn").addEventListener("click", ()=>{ if(!G.roundEnded) revealSketch(); });
+$("giveUpBtn").addEventListener("click", ()=>{ if(!G.roundEnded) endRound(false); });
+
+/* HUMAN-draws mode buttons */
+$("askBtn").addEventListener("click", ()=>doAIGuess(false));
+$("gotItBtn").addEventListener("click", ()=>{ if(!G.roundEnded) endRound(true,"ai"); });
+$("skipBtn").addEventListener("click", ()=>{ if(!G.roundEnded) endRound(true,"skip"); });
+
+/* ============================================================
+   START / RESTART
+   ============================================================ */
+/* --- draw-speed slider: setup + in-game, kept in sync, applies live --- */
+function setDrawSpeed(v){
+  G.drawSpeed=v;
+  const a=$("drawSpeedSetup"), b=$("drawSpeedGame");
+  if(a) a.value=v; if(b) b.value=v;
+}
+["drawSpeedSetup","drawSpeedGame"].forEach(id=>{ const el=$(id); if(el) el.addEventListener("input", e=>setDrawSpeed(parseFloat(e.target.value))); });
+setDrawSpeed(G.drawSpeed);
+
+function buildPlan(rounds, hasKey){
+  const plan=[];
+  for(let i=0;i<rounds;i++) plan.push(hasKey ? (i%2===0?"ai":"human") : "ai");
+  return plan;
+}
+async function startGame(){
+  G.apiKey=$("apiKey").value.trim();
+  G.model=$("model").value;
+  G.rounds=parseInt($("rounds").value,10);
+  G.secs=parseInt($("secs").value,10);
+  G.diff=$("diff").value;
+  G.interval=parseInt($("interval").value,10);
+  G.captureW=parseInt($("captureQuality").value,10)||640;
+  G.inputMode=$("inputMode").value||"canvas";
+  G.drawSpeed=parseFloat($("drawSpeedSetup").value)||G.drawSpeed;
+  G.drawMode=$("drawMode").value;
+  G.voice=$("voiceSetup").value==="on"; stopVoice();
+  G.hasKey=hasClaudeAccess();
+  G.round=0; G.scoreYou=0; G.scoreAI=0; G.usedDoodles.clear(); G.usedWords.clear();
+  G.roundToken++; G.prefetch=null; G.improvUsed=[];
+  G.plan=buildPlan(G.rounds,G.hasKey);
+  updateScores(); $("roundTot").textContent=G.plan.length;
+
+  if(G.hasKey && G.inputMode==="camera" && !G.stream){
+    try{ await enableCamera($("cameraSelect").value||""); }
+    catch(e){}
+    if(!G.stream){
+      $("setupHint").innerHTML="⚠️ Camera unavailable — switching to on-screen drawing canvas instead.";
+      G.inputMode="canvas"; $("inputMode").value="canvas"; updateSetupInputUI();
+    }
+  }
+
+  document.body.classList.add("in-play");
+  $("setup").style.display="none"; $("over").style.display="none";
+  $("stage").style.display="block"; $("topbar").style.display="flex";
+  prefetchFrom(0);
+  startRound();
+}
+$("startBtn").addEventListener("click", startGame);
+$("againBtn").addEventListener("click", ()=>{ document.body.classList.remove("in-play"); $("over").style.display="none"; $("setup").style.display="block"; });
+$("apiKey").addEventListener("input", ()=>{
+  $("setupHint").textContent = hasClaudeAccess() ? "" : "No key → AI-draws-only practice mode, library drawings only.";
+});
+
+// Optional "Remember API key on this device"
+(function initRememberKey(){
+  try{
+    const saved = localStorage.getItem("swictionary_api_key");
+    if(saved){ $("apiKey").value = saved; $("mpApiKey").value = saved; $("rememberKeyChk").checked = true; }
+    const savedPin = localStorage.getItem("swictionary_ai_pin");
+    if(savedPin){ $("aiPasscode").value = savedPin; $("mpAiPasscode").value = savedPin; }
+  }catch(e){}
+  const persist = ()=>{
+    try{
+      if($("rememberKeyChk").checked && $("apiKey").value.trim()) localStorage.setItem("swictionary_api_key", $("apiKey").value.trim());
+      else localStorage.removeItem("swictionary_api_key");
+    }catch(e){}
+  };
+  $("rememberKeyChk").addEventListener("change", persist);
+  $("apiKey").addEventListener("input", persist);
+  $("mpApiKey").addEventListener("input", persist);
+  const syncPin = (src, dst)=>{
+    dst.value = src.value;
+    try{ if(src.value.trim()) localStorage.setItem("swictionary_ai_pin", src.value.trim()); else localStorage.removeItem("swictionary_ai_pin"); }catch(e){}
+  };
+  $("aiPasscode").addEventListener("input", ()=> syncPin($("aiPasscode"), $("mpAiPasscode")));
+  $("mpAiPasscode").addEventListener("input", ()=> syncPin($("mpAiPasscode"), $("aiPasscode")));
+})();
+
+/* ============================================================
+   TEST KEY  → verify key and list the models it can access
+   ============================================================ */
+function setKeyStatus(text, kind){
+  const el=$("keyStatus");
+  el.textContent=text;
+  el.style.color = kind==="good"?"var(--good)":kind==="bad"?"var(--bad)":kind==="warn"?"var(--warn)":"var(--muted)";
+}
+function populateModels(models){
+  const sel=$("model"), prev=sel.value;
+  sel.innerHTML="";
+  models.forEach(m=>{
+    const o=document.createElement("option");
+    o.value=m.id; o.textContent=m.name;
+    sel.appendChild(o);
+  });
+  const ids=models.map(m=>m.id);
+  sel.value = ids.includes(prev) ? prev
+    : (ids.find(i=>/sonnet/.test(i)) || ids.find(i=>/opus/.test(i)) || ids[0]);
+}
+async function testKey(){
+  const key=$("apiKey").value.trim();
+  const useServer = !key && typeof MP !== "undefined" && MP.serverAI;
+  if(!key && !useServer){ setKeyStatus("Enter your API key first.","bad"); return; }
+  const btn=$("testKeyBtn"); btn.disabled=true;
+  setKeyStatus(useServer ? "Checking server Claude AI…" : "Checking key with Anthropic…","muted");
+  try{
+    let res;
+    if(key){
+      res=await fetch("https://api.anthropic.com/v1/models?limit=100",{
+        headers:{ "x-api-key":key, "anthropic-version":"2023-06-01", "anthropic-dangerous-direct-browser-access":"true" }
+      });
+    } else {
+      const headers={};
+      const pin=$("aiPasscode").value.trim();
+      if(pin) headers["x-ai-passcode"]=pin;
+      res=await fetch("/api/models",{ headers });
+    }
+    if(!res.ok){
+      let m=res.status+" "+res.statusText;
+      try{ const j=await res.json(); if(j.error&&j.error.message) m=j.error.message; }catch(e){}
+      setKeyStatus("✗ "+m, "bad"); return;
+    }
+    const data=await res.json();
+    const models=(data.data||[]).map(m=>({id:m.id, name:(m.display_name||m.id)}));
+    if(!models.length){ setKeyStatus("Key works, but no models were returned for this account.","warn"); return; }
+    populateModels(models);
+    setKeyStatus("✓ "+(useServer?"Server AI ready":"Key valid")+" — "+models.length+" model"+(models.length>1?"s":"")+" available. Dropdown updated; pick one.","good");
+  }catch(err){
+    setKeyStatus("✗ "+err.message+" — likely a network/CORS block or direct browser access disabled for your org.","bad");
+  }finally{ btn.disabled=false; }
+}
+$("testKeyBtn").addEventListener("click", testKey);
+window.addEventListener("resize", ()=>{
+  if(!$("panelAI").classList.contains("hidden")){ fitCanvas(); drawUpToLen(sketchDone?sketchTotal:0); }
+  if(!$("panelHuman").classList.contains("hidden") && G.inputMode==="canvas"){ fitDrawCanvas(); }
+  if(!$("mpStage").classList.contains("hidden")){ fitMPCanvas(); }
+});
+
+/* ============================================================
+   ONLINE MULTIPLAYER (PARTY MODE: 2-8 HUMANS + OPTIONAL CLAUDE)
+   Works when served by pictionary-server.js or pictionary-server.py.
+   Falls back gracefully when pictionary.html is opened standalone.
+   ============================================================ */
+const MP = {
+  available: false,
+  hosted: false,
+  serverAI: false,
+  serverAIPinRequired: false,
+  tipUrl: null,
+  build: null,
+  userPickedTab: false,
+  ws: null,
+  intentionalClose: false,
+  pid: null,
+  token: null,
+  code: null,
+  name: "",
+  lan: null,
+  pub: null,
+  tunnel: "off",
+  state: null,
+  clockOffset: 0,
+  lastTurnToken: 0,
+  lastPhase: "",
+  timerRAF: 0,
+  // Shared canvas state
+  canvas: $("mpCanvas"),
+  ctx: $("mpCanvas").getContext("2d"),
+  strokes: [],
+  activeStroke: null,
+  drawing: false,
+  pointerId: null,
+  color: "#1c1c30",
+  size: 6,
+  eraser: false,
+  ptQueue: [],
+  ptFlushTimer: 0,
+  // Voice in MP
+  voiceOn: false,
+  voiceRec: null,
+  // Host-side Claude AI timers
+  aiDrawCancel: false,
+  aiGuessTimer: 0,
+  aiGuessBusy: false,
+};
+
+function setModeTab(mode, byUser){
+  if(byUser) MP.userPickedTab = true;
+  const online = mode === "online";
+  $("tabSolo").classList.toggle("active", !online);
+  $("tabOnline").classList.toggle("active", online);
+  $("soloSetup").classList.toggle("hidden", online);
+  $("mpEntry").classList.toggle("hidden", !online);
+}
+$("tabSolo").addEventListener("click", ()=> setModeTab("solo", true));
+$("tabOnline").addEventListener("click", ()=> setModeTab("online", true));
+
+// Register PWA service worker (caches app shell for instant mobile open + Render cold-start wake-up)
+if("serviceWorker" in navigator && location.protocol.startsWith("http")){
+  navigator.serviceWorker.register("/sw.js").catch(()=>{});
+  navigator.serviceWorker.addEventListener("message", e=>{
+    if(e.data === "refreshed" && !MP.code && $("setup").style.display !== "none") location.reload();
+  });
+}
+
+// Keep solo API key and MP host API key synced
+$("mpApiKey").addEventListener("input", ()=>{ $("apiKey").value = $("mpApiKey").value; });
+$("apiKey").addEventListener("input", ()=>{ $("mpApiKey").value = $("apiKey").value; });
+
+// Saved name & URL room code detection (/ABCD or ?room=ABCD)
+try{
+  const savedName = localStorage.getItem("pictionary_name");
+  if(savedName) $("mpName").value = savedName;
+}catch(e){}
+(function detectUrlRoom(){
+  const mPath = location.pathname.match(/^\/([A-Za-z]{4})\/?$/);
+  const qRoom = new URLSearchParams(location.search).get("room");
+  const code = (mPath && mPath[1]) || (qRoom && /^[A-Za-z]{4}$/.test(qRoom) ? qRoom : "");
+  if(code){
+    $("mpJoinCode").value = code.toUpperCase();
+    setModeTab("online", false);
+  }
+})();
+
+let wakeRetryTimer = 0;
+async function probeMultiplayerServer(attempt){
+  attempt = attempt || 0;
+  if(!location.protocol.startsWith("http")){
+    MP.available = false;
+    $("mpServerStatus").style.color = "var(--warn)";
+    $("mpServerStatus").innerHTML = "Solo-only mode (opened directly as a file). Launch with <code>Start-Swictionary.ps1</code> or open a hosted link to play online multiplayer.";
+    $("mpCreateBtn").disabled = true; $("mpJoinBtn").disabled = true;
+    return;
+  }
+  const slowTimer = setTimeout(()=>{
+    if(!MP.available) $("wakeBanner").classList.remove("hidden");
+  }, 1200);
+  try{
+    const res = await fetch("/info", { cache: "no-store" });
+    clearTimeout(slowTimer);
+    if(!res.ok) throw new Error("http " + res.status);
+    const info = await res.json();
+    if(!info || !info.ok) throw new Error("invalid");
+    $("wakeBanner").classList.add("hidden");
+    MP.available = true;
+    MP.hosted = !!info.hosted;
+    MP.serverAI = !!info.serverAI;
+    MP.serverAIPinRequired = !!info.serverAIPinRequired;
+    MP.tipUrl = info.tipUrl || null;
+    MP.build = info.build || null;
+    MP.lan = info.lan || null;
+    MP.pub = info.public || null;
+    MP.tunnel = info.tunnel || "off";
+
+    // PWA build check: refresh cached shell in background when a new deploy lands
+    try{
+      const prevBuild = localStorage.getItem("swictionary_build");
+      if(prevBuild && MP.build && prevBuild !== MP.build && navigator.serviceWorker && navigator.serviceWorker.controller){
+        navigator.serviceWorker.controller.postMessage("refresh");
+      }
+      if(MP.build) localStorage.setItem("swictionary_build", MP.build);
+    }catch(e){}
+
+    // Tip jar link
+    if(MP.tipUrl){ $("tipLink").href = MP.tipUrl; $("tipLink").classList.remove("hidden"); }
+
+    // Server-side Claude AI UI
+    if(MP.serverAI){
+      $("serverAiBox").classList.remove("hidden");
+      $("aiPasscode").classList.toggle("hidden", !MP.serverAIPinRequired);
+      $("mpServerAiNote").classList.remove("hidden");
+      $("mpPasscodeWrap").classList.toggle("hidden", !MP.serverAIPinRequired);
+    }
+
+    // Hosted on Render -> default to Online Multiplayer tab unless user already clicked Solo
+    if(MP.hosted && !MP.userPickedTab){ setModeTab("online", false); }
+
+    $("mpServerStatus").style.color = "var(--good)";
+    $("mpServerStatus").textContent = "🟢 Online multiplayer ready — create a party room or join with a 4-letter code.";
+    $("mpCreateBtn").disabled = false; $("mpJoinBtn").disabled = false;
+    // Try auto-rejoin from sessionStorage if user refreshed mid-game
+    try{
+      const prev = JSON.parse(sessionStorage.getItem("pictionary_mp") || "null");
+      if(prev && prev.code && prev.token && prev.name){
+        const urlCode = $("mpJoinCode").value.trim().toUpperCase();
+        if(!urlCode || urlCode === prev.code){
+          $("mpName").value = prev.name;
+          connectAndSend({ t: "join", code: prev.code, name: prev.name, token: prev.token }, true);
+        }
+      }
+    }catch(e){}
+  }catch(e){
+    clearTimeout(slowTimer);
+    const likelyHosted = !/^(localhost|127\.0\.0\.1)$/i.test(location.hostname);
+    if(likelyHosted && attempt < 25){
+      $("wakeBanner").classList.remove("hidden");
+      $("mpServerStatus").style.color = "var(--warn)";
+      $("mpServerStatus").textContent = "⏳ Waking up Swictionary server… (attempt " + (attempt + 1) + ")";
+      $("mpCreateBtn").disabled = true; $("mpJoinBtn").disabled = true;
+      clearTimeout(wakeRetryTimer);
+      wakeRetryTimer = setTimeout(()=> probeMultiplayerServer(attempt + 1), 3000);
+      return;
+    }
+    $("wakeBanner").classList.add("hidden");
+    MP.available = false;
+    $("mpServerStatus").style.color = "var(--warn)";
+    $("mpServerStatus").innerHTML = "⚠️ Multiplayer server not detected on this URL. Launch with <code>Start-Swictionary.ps1</code> for online multiplayer — Solo vs. Claude works right here!";
+    $("mpCreateBtn").disabled = true; $("mpJoinBtn").disabled = true;
+  }
+}
+probeMultiplayerServer(0);
+
+function mpSend(obj){
+  if(MP.ws && MP.ws.readyState === 1) MP.ws.send(JSON.stringify(obj));
+}
+
+function connectAndSend(firstMsg, silentErr){
+  $("mpEntryErr").textContent = "";
+  if(MP.ws){
+    MP.intentionalClose = true;
+    try{ MP.ws.close(); }catch(e){}
+    MP.ws = null;
+  }
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  const ws = new WebSocket(proto + "//" + location.host);
+  MP.ws = ws;
+  MP.intentionalClose = false;
+  ws.addEventListener("open", ()=>{ ws.send(JSON.stringify(firstMsg)); });
+  ws.addEventListener("message", e=>{
+    let m; try{ m = JSON.parse(e.data); }catch(err){ return; }
+    onMPMessage(m, silentErr);
+  });
+  ws.addEventListener("close", ()=>{
+    if(MP.ws === ws) MP.ws = null;
+    if(!MP.intentionalClose && MP.code && MP.token && MP.name){
+      addMPFeed("sys", "Connection dropped — reconnecting…");
+      setTimeout(()=>{
+        if(!MP.ws && MP.code && MP.token) connectAndSend({ t:"join", code:MP.code, name:MP.name, token:MP.token }, true);
+      }, 1500);
+    }
+  });
+  ws.addEventListener("error", ()=>{
+    if(!silentErr) $("mpEntryErr").textContent = "Could not connect to multiplayer server.";
+  });
+}
+
+function showMPScreen(which){
+  document.body.classList.toggle("in-play", which === "stage");
+  $("setup").style.display = which === "setup" ? "block" : "none";
+  $("stage").style.display = "none";
+  $("topbar").style.display = "none";
+  $("over").style.display = "none";
+  $("mpLobby").classList.toggle("hidden", which !== "lobby");
+  $("mpStage").classList.toggle("hidden", which !== "stage");
+  $("mpOver").classList.toggle("hidden", which !== "over");
+}
+
+function leaveMPRoom(){
+  stopMPVoice(); stopHostAI();
+  cancelAnimationFrame(MP.timerRAF);
+  MP.intentionalClose = true;
+  mpSend({ t: "leave" });
+  if(MP.ws){ try{ MP.ws.close(); }catch(e){} MP.ws = null; }
+  MP.code = null; MP.pid = null; MP.token = null; MP.state = null;
+  try{ sessionStorage.removeItem("pictionary_mp"); }catch(e){}
+  try{ history.replaceState(null, "", "/"); }catch(e){}
+  showMPScreen("setup");
+  setModeTab("online");
+}
+
+$("mpCreateBtn").addEventListener("click", ()=>{
+  const name = $("mpName").value.trim();
+  if(!name){ $("mpEntryErr").textContent = "Enter your display name first."; $("mpName").focus(); return; }
+  MP.name = name;
+  try{ localStorage.setItem("pictionary_name", name); }catch(e){}
+  connectAndSend({ t: "create", name }, false);
+});
+$("mpJoinForm").addEventListener("submit", e=>{
+  e.preventDefault();
+  const name = $("mpName").value.trim();
+  const code = $("mpJoinCode").value.trim().toUpperCase();
+  if(!name){ $("mpEntryErr").textContent = "Enter your display name first."; $("mpName").focus(); return; }
+  if(code.length !== 4){ $("mpEntryErr").textContent = "Enter the 4-letter room code."; $("mpJoinCode").focus(); return; }
+  MP.name = name;
+  try{ localStorage.setItem("pictionary_name", name); }catch(e){}
+  connectAndSend({ t: "join", code, name }, false);
+});
+$("mpLeaveBtn").addEventListener("click", leaveMPRoom);
+$("mpLeaveGameBtn").addEventListener("click", leaveMPRoom);
+$("mpOverLeaveBtn").addEventListener("click", leaveMPRoom);
+
+/* --- Invite links + QR codes --- */
+function bestShareUrl(){
+  if(!MP.code) return "";
+  const isLocalHost = /^(localhost|127\.0\.0\.1)$/i.test(location.hostname);
+  const directOrigin = !isLocalHost ? location.origin : null;
+  const internetBase = MP.hosted ? location.origin : (MP.pub || (directOrigin && directOrigin.startsWith("https://") ? directOrigin : null));
+  if(internetBase) return internetBase.replace(/\/$/, "") + "/" + MP.code;
+  if(!MP.hosted && MP.lan) return MP.lan.replace(/\/$/, "") + "/" + MP.code;
+  return location.origin.replace(/\/$/, "") + "/" + MP.code;
+}
+function renderQRInto(el, url){
+  if(!el) return false;
+  if(typeof window.qrcode !== "function" || !url){ el.innerHTML = ""; return false; }
+  try{
+    const qr = window.qrcode(0, "M");
+    qr.addData(url);
+    qr.make();
+    el.innerHTML = qr.createSvgTag({ scalable: true, margin: 2 });
+    return true;
+  }catch(e){ el.innerHTML = ""; return false; }
+}
+function updateMPLinks(){
+  if(!MP.code) return;
+  const pubRow = $("mpPublicLinkRow"), lanRow = $("mpLanLinkRow"), note = $("mpTunnelNote");
+  const isLocalHost = /^(localhost|127\.0\.0\.1)$/i.test(location.hostname);
+  const directOrigin = !isLocalHost ? location.origin : null;
+  const internetBase = MP.hosted ? location.origin : (MP.pub || (directOrigin && directOrigin.startsWith("https://") ? directOrigin : null));
+
+  if(internetBase){
+    pubRow.classList.remove("hidden");
+    $("mpPublicLink").value = internetBase.replace(/\/$/, "") + "/" + MP.code;
+  } else {
+    pubRow.classList.add("hidden");
+  }
+  if(!MP.hosted && MP.lan){
+    lanRow.classList.remove("hidden");
+    $("mpLanLink").value = MP.lan.replace(/\/$/, "") + "/" + MP.code;
+  } else {
+    lanRow.classList.add("hidden");
+  }
+  const shareUrl = bestShareUrl();
+  const qrOk = renderQRInto($("mpQrSmall"), shareUrl);
+  $("mpQrWrap").classList.toggle("hidden", !qrOk);
+  $("mpStageQrBtn").classList.toggle("hidden", !qrOk);
+  if(!$("qrModal").classList.contains("hidden")){
+    $("qrModalCode").textContent = MP.code;
+    $("qrModalUrl").textContent = shareUrl;
+    renderQRInto($("mpQrBig"), shareUrl);
+  }
+
+  if(MP.hosted){
+    note.textContent = "Anyone anywhere can scan the QR or open the link above to join right in.";
+  } else if(internetBase){
+    note.textContent = "🌍 Internet link is live! Share it with friends anywhere — or use Same Wi-Fi at home.";
+  } else if(MP.tunnel === "starting"){
+    note.textContent = "⏳ Starting free Cloudflare internet link… (usually takes ~5 seconds)";
+  } else {
+    note.textContent = "No internet tunnel detected (cloudflared not found). Friends on your Wi-Fi can use the Same Wi-Fi link.";
+  }
+}
+function openQRModal(){
+  if(!MP.code) return;
+  const shareUrl = bestShareUrl();
+  $("qrModalCode").textContent = MP.code;
+  $("qrModalUrl").textContent = shareUrl;
+  renderQRInto($("mpQrBig"), shareUrl);
+  $("qrModal").classList.remove("hidden");
+}
+$("mpQrBigBtn").addEventListener("click", openQRModal);
+$("mpStageQrBtn").addEventListener("click", openQRModal);
+$("qrModalClose").addEventListener("click", ()=> $("qrModal").classList.add("hidden"));
+$("qrModal").addEventListener("click", e=>{ if(e.target === $("qrModal")) $("qrModal").classList.add("hidden"); });
+
+/* --- Report a problem modal --- */
+$("bugBtn").addEventListener("click", ()=>{
+  $("bugText").value = ""; $("bugStatus").textContent = ""; $("bugSendBtn").disabled = false;
+  $("bugModal").classList.remove("hidden");
+  setTimeout(()=> $("bugText").focus(), 40);
+});
+$("bugCancelBtn").addEventListener("click", ()=> $("bugModal").classList.add("hidden"));
+$("bugModal").addEventListener("click", e=>{ if(e.target === $("bugModal")) $("bugModal").classList.add("hidden"); });
+$("bugSendBtn").addEventListener("click", async ()=>{
+  const text = $("bugText").value.trim();
+  if(!text){ $("bugStatus").style.color = "var(--bad)"; $("bugStatus").textContent = "Please describe what happened."; return; }
+  $("bugSendBtn").disabled = true;
+  $("bugStatus").style.color = "var(--muted)"; $("bugStatus").textContent = "Sending…";
+  try{
+    const res = await fetch("/bug", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        text,
+        name: MP.name || $("mpName").value.trim() || "Solo",
+        code: MP.code || "-",
+        phase: (MP.state && MP.state.phase) || ($("stage").style.display === "block" ? "solo" : "setup"),
+        ua: navigator.userAgent,
+      }),
+    });
+    if(!res.ok) throw new Error(await res.text() || ("HTTP " + res.status));
+    $("bugStatus").style.color = "var(--good)"; $("bugStatus").textContent = "✓ Thanks — report sent!";
+    setTimeout(()=> $("bugModal").classList.add("hidden"), 1100);
+  }catch(err){
+    $("bugStatus").style.color = "var(--bad)"; $("bugStatus").textContent = "Could not send: " + err.message;
+    $("bugSendBtn").disabled = false;
+  }
+});
+function wireCopyBtn(btnId, inputId){
+  $(btnId).addEventListener("click", async ()=>{
+    const val = $(inputId).value;
+    if(!val) return;
+    try{ await navigator.clipboard.writeText(val); }
+    catch(e){ $(inputId).select(); document.execCommand("copy"); }
+    const b = $(btnId), prev = b.textContent;
+    b.textContent = "Copied ✓";
+    setTimeout(()=>{ b.textContent = prev; }, 1600);
+  });
+}
+wireCopyBtn("mpCopyPublicBtn", "mpPublicLink");
+wireCopyBtn("mpCopyLanBtn", "mpLanLink");
+
+/* --- Lobby settings --- */
+function pushMPSettings(){
+  if(!MP.state || MP.state.hostId !== MP.pid) return;
+  mpSend({
+    t: "settings",
+    settings: {
+      roundsPerPlayer: parseInt($("mpRounds").value, 10),
+      secs: parseInt($("mpSecs").value, 10),
+      diff: $("mpDiff").value,
+      aiMode: $("mpAiMode").value,
+    }
+  });
+}
+["mpRounds","mpSecs","mpDiff","mpAiMode"].forEach(id=> $(id).addEventListener("change", pushMPSettings));
+$("mpStartBtn").addEventListener("click", ()=>{
+  if(MP.state && MP.state.settings.aiMode === "both" && !hasClaudeAccess()){
+    $("mpLobbyNote").textContent = MP.serverAI && MP.serverAIPinRequired
+      ? "⚠️ Enter the Server AI passcode or your own Anthropic API key above — or switch Claude AI to “Draws only”."
+      : "⚠️ Enter your Anthropic API key above for Claude guessing, or switch Claude AI to “Draws only”.";
+    (MP.serverAI && MP.serverAIPinRequired ? $("mpAiPasscode") : $("mpApiKey")).focus();
+    return;
+  }
+  mpSend({ t: "start" });
+});
+$("mpPlayAgainBtn").addEventListener("click", ()=> mpSend({ t: "start" }));
+$("mpBackLobbyBtn").addEventListener("click", ()=> mpSend({ t: "backToLobby" }));
+$("mpSkipBtn").addEventListener("click", ()=> mpSend({ t: "skip" }));
+
+/* --- MP Canvas drawing & streaming --- */
+function fitMPCanvas(){
+  const rect = MP.canvas.getBoundingClientRect();
+  if(!rect.width || !rect.height) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = Math.round(rect.width * dpr), h = Math.round(rect.height * dpr);
+  if(MP.canvas.width !== w || MP.canvas.height !== h){
+    MP.canvas.width = w; MP.canvas.height = h;
+  }
+  redrawMPCanvas();
+}
+function redrawMPCanvas(){
+  const w = MP.canvas.width, h = MP.canvas.height;
+  if(!w || !h) return;
+  fillDrawBg(MP.ctx, w, h);
+  for(const st of MP.strokes) renderStrokeOn(MP.ctx, w, h, st);
+  if(MP.activeStroke) renderStrokeOn(MP.ctx, w, h, MP.activeStroke);
+}
+function canILocalDraw(){
+  return !!(MP.state && MP.state.phase === "playing" && MP.state.drawerId === MP.pid && !MP.state.drawerIsAI);
+}
+function flushMPPoints(){
+  MP.ptFlushTimer = 0;
+  if(MP.ptQueue.length){
+    mpSend({ t: "strokePts", pts: MP.ptQueue });
+    MP.ptQueue = [];
+  }
+}
+function mpCanvasNormPt(e){
+  const r = MP.canvas.getBoundingClientRect();
+  return [
+    Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)),
+    Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)),
+  ];
+}
+MP.canvas.addEventListener("pointerdown", e=>{
+  if(!canILocalDraw()) return;
+  if(e.button !== 0 && e.pointerType === "mouse") return;
+  e.preventDefault();
+  fitMPCanvas();
+  MP.drawing = true; MP.pointerId = e.pointerId;
+  try{ MP.canvas.setPointerCapture(e.pointerId); }catch(err){}
+  const pt = mpCanvasNormPt(e);
+  const st = { color: MP.color, size: MP.size, eraser: MP.eraser, pts: [pt] };
+  MP.activeStroke = st;
+  MP.ptQueue = [];
+  renderStrokeOn(MP.ctx, MP.canvas.width, MP.canvas.height, st);
+  mpSend({ t: "strokeStart", stroke: st });
+});
+MP.canvas.addEventListener("pointermove", e=>{
+  if(!MP.drawing || e.pointerId !== MP.pointerId || !MP.activeStroke) return;
+  e.preventDefault();
+  const pt = mpCanvasNormPt(e);
+  const prev = MP.activeStroke.pts[MP.activeStroke.pts.length - 1];
+  if(Math.hypot(pt[0]-prev[0], pt[1]-prev[1]) < 0.0025) return;
+  MP.activeStroke.pts.push(pt);
+  redrawMPCanvas();
+  MP.ptQueue.push(pt);
+  if(!MP.ptFlushTimer) MP.ptFlushTimer = setTimeout(flushMPPoints, 30);
+});
+function finishMPStroke(e){
+  if(!MP.drawing || (e && e.pointerId !== MP.pointerId)) return;
+  MP.drawing = false;
+  if(MP.pointerId !== null){ try{ MP.canvas.releasePointerCapture(MP.pointerId); }catch(err){} }
+  MP.pointerId = null;
+  if(MP.ptFlushTimer){ clearTimeout(MP.ptFlushTimer); MP.ptFlushTimer = 0; }
+  flushMPPoints();
+  if(MP.activeStroke){
+    MP.strokes.push(MP.activeStroke);
+    MP.activeStroke = null;
+    redrawMPCanvas();
+    mpSend({ t: "strokeEnd" });
+  }
+}
+MP.canvas.addEventListener("pointerup", finishMPStroke);
+MP.canvas.addEventListener("pointercancel", finishMPStroke);
+
+function setMPEraser(on){
+  MP.eraser = !!on;
+  $("mpEraserBtn").classList.toggle("on", MP.eraser);
+  MP.canvas.classList.toggle("erasing", MP.eraser);
+}
+$("mpColorSwatches").addEventListener("click", e=>{
+  const btn = e.target.closest(".swatch"); if(!btn) return;
+  MP.color = btn.dataset.color; setMPEraser(false);
+  $("mpColorSwatches").querySelectorAll(".swatch").forEach(b=>b.classList.toggle("active", b===btn));
+});
+$("mpSizeBtns").addEventListener("click", e=>{
+  const btn = e.target.closest(".sizebtn"); if(!btn) return;
+  MP.size = parseFloat(btn.dataset.size) || 6;
+  $("mpSizeBtns").querySelectorAll(".sizebtn").forEach(b=>b.classList.toggle("active", b===btn));
+});
+$("mpEraserBtn").addEventListener("click", ()=> setMPEraser(!MP.eraser));
+$("mpUndoBtn").addEventListener("click", ()=>{
+  if(!canILocalDraw() || !MP.strokes.length) return;
+  MP.strokes.pop(); redrawMPCanvas(); mpSend({ t: "undo" });
+});
+$("mpClearBtn").addEventListener("click", ()=>{
+  if(!canILocalDraw()) return;
+  MP.strokes = []; MP.activeStroke = null; redrawMPCanvas(); mpSend({ t: "clear" });
+});
+window.addEventListener("keydown", e=>{
+  if((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==="z" && !e.shiftKey){
+    if(!$("mpStage").classList.contains("hidden") && canILocalDraw()){
+      const tag = (document.activeElement && document.activeElement.tagName || "").toLowerCase();
+      if(tag !== "input" && tag !== "textarea"){ e.preventDefault(); $("mpUndoBtn").click(); }
+    }
+  }
+});
+
+/* --- MP Guessing + Voice --- */
+function canIGuess(){
+  const s = MP.state;
+  return !!(s && s.phase === "playing" && s.drawerId !== MP.pid && !s.guessedIds.includes(MP.pid));
+}
+$("mpGuessForm").addEventListener("submit", e=>{
+  e.preventDefault();
+  if(!canIGuess()) return;
+  const val = $("mpGuessInput").value.trim();
+  if(!val) return;
+  $("mpGuessInput").value = "";
+  mpSend({ t: "guess", text: val });
+});
+
+function updateMPVoiceBtn(){
+  const b = $("mpVoiceBtn");
+  b.classList.toggle("on", MP.voiceOn && !!SR);
+  b.textContent = MP.voiceOn ? "🎤 Voice on" : "🎤 Voice off";
+  if(!SR){ b.disabled = true; $("mpVoiceStatus").textContent = "Chrome/Edge only"; }
+}
+function startMPVoice(){
+  if(!SR || !MP.voiceOn || !canIGuess() || MP.voiceRec) return;
+  const r = new SR();
+  r.lang = "en-US"; r.continuous = true; r.interimResults = false; r.maxAlternatives = 1;
+  r.onresult = e=>{
+    if(!canIGuess() || MP.voiceRec !== r) return;
+    for(let i=e.resultIndex; i<e.results.length; i++){
+      if(e.results[i].isFinal){
+        const txt = e.results[i][0].transcript.trim();
+        if(txt) mpSend({ t: "guess", text: txt });
+      }
+    }
+  };
+  r.onerror = e=>{
+    if(e.error==="not-allowed"||e.error==="service-not-allowed"){ MP.voiceOn=false; updateMPVoiceBtn(); $("mpVoiceStatus").textContent="Mic blocked"; }
+  };
+  r.onend = ()=>{
+    if(MP.voiceRec === r) MP.voiceRec = null;
+    if(MP.voiceOn && canIGuess()) setTimeout(startMPVoice, 300);
+  };
+  try{ r.start(); MP.voiceRec = r; $("mpVoiceStatus").textContent = "Listening…"; }
+  catch(err){ $("mpVoiceStatus").textContent = ""; }
+}
+function stopMPVoice(){
+  const r = MP.voiceRec; MP.voiceRec = null;
+  if(r){ try{ r.abort(); }catch(e){} }
+  if(SR) $("mpVoiceStatus").textContent = "";
+}
+$("mpVoiceBtn").addEventListener("click", ()=>{
+  MP.voiceOn = !MP.voiceOn; updateMPVoiceBtn();
+  if(MP.voiceOn) startMPVoice(); else stopMPVoice();
+});
+updateMPVoiceBtn();
+
+/* --- Feed helper --- */
+function addMPFeed(kind, text){
+  const cls = kind==="hit" ? "hit" : kind==="close" ? "close" : kind==="ai" ? "ai" : kind==="sys" ? "sys" : "me";
+  addBubble("mpFeed", cls, text);
+}
+
+/* --- MP Timer (runs during both 'choosing' 15s and 'playing') --- */
+function startMPTimer(){
+  cancelAnimationFrame(MP.timerRAF);
+  const tick = ()=>{
+    const s = MP.state;
+    if(!s || (s.phase !== "playing" && s.phase !== "choosing") || !s.endsAt){
+      $("mpTimeText").textContent = "0";
+      $("mpTimeFill").style.width = "0%";
+      return;
+    }
+    const serverNow = Date.now() - MP.clockOffset;
+    const rem = Math.max(0, (s.endsAt - serverNow) / 1000);
+    const whole = Math.ceil(rem);
+    $("mpTimeText").textContent = whole;
+    $("mpTimeFill").style.width = Math.min(100, (rem / (s.secs || 75)) * 100) + "%";
+    if(s.phase === "choosing") $("mpChoiceTimer").textContent = "Pick a word (" + whole + "s left)";
+    MP.timerRAF = requestAnimationFrame(tick);
+  };
+  MP.timerRAF = requestAnimationFrame(tick);
+}
+
+/* --- Host-side Claude AI driver for multiplayer --- */
+function stopHostAI(){
+  MP.aiDrawCancel = true;
+  clearInterval(MP.aiGuessTimer); MP.aiGuessTimer = 0;
+  MP.aiGuessBusy = false;
+}
+function captureMPFrame(){
+  const maxW = parseInt($("captureQuality").value, 10) || 640;
+  const w = maxW, h = Math.round(maxW * 3 / 4);
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const ctx = c.getContext("2d");
+  fillDrawBg(ctx, w, h);
+  for(const st of MP.strokes) renderStrokeOn(ctx, w, h, st);
+  if(MP.activeStroke) renderStrokeOn(ctx, w, h, MP.activeStroke);
+  return c.toDataURL("image/jpeg", 0.82).split(",")[1];
+}
+function startHostAIGuessing(turnToken){
+  clearInterval(MP.aiGuessTimer);
+  if(!hasClaudeAccess()) return;
+  G.apiKey = $("apiKey").value.trim();
+  G.model = $("model").value;
+  const intervalMs = Math.max(4, parseInt($("interval").value, 10) || 6) * 1000;
+  MP.aiGuessTimer = setInterval(async ()=>{
+    const s = MP.state;
+    if(!s || s.phase !== "playing" || s.turnToken !== turnToken || s.hostId !== MP.pid || s.drawerIsAI) {
+      clearInterval(MP.aiGuessTimer); return;
+    }
+    if(s.guessedIds.includes("claude-ai") || MP.aiGuessBusy) return;
+    const hasInk = MP.strokes.some(st => !st.eraser && st.pts && st.pts.length) || (MP.activeStroke && !MP.activeStroke.eraser);
+    if(!hasInk) return;
+    MP.aiGuessBusy = true;
+    try{
+      const b64 = captureMPFrame();
+      const guess = (await callClaude([
+        { type:"image", source:{ type:"base64", media_type:"image/jpeg", data:b64 } },
+        { type:"text", text:"We are playing Pictionary. This is a digital drawing sketched with a mouse or finger on a light canvas. In 1-2 words, what is the drawing MOST likely meant to depict? Reply with ONLY your single best guess in lowercase, no punctuation, no explanation." }
+      ], 24)).toLowerCase();
+      if(MP.state && MP.state.phase === "playing" && MP.state.turnToken === turnToken && guess){
+        mpSend({ t: "aiGuess", text: guess });
+      }
+    }catch(err){ /* keep party moving even if one vision call fails */ }
+    finally{ MP.aiGuessBusy = false; }
+  }, intervalMs);
+}
+
+// Map 0..100 square doodle coordinates into aspect-true centered 4:3 [0..1] canvas coords
+function mapDoodleToMP(p){
+  return [
+    0.5 + ((p[0] - 50) / 100) * 0.63,
+    0.5 + ((p[1] - 50) / 100) * 0.84,
+  ];
+}
+async function runHostAIDrawing(diff, turnToken){
+  stopHostAI();
+  MP.aiDrawCancel = false;
+  G.diff = diff || "mixed";
+  G.apiKey = $("apiKey").value.trim();
+  G.model = $("model").value;
+  G.drawMode = $("drawMode").value;
+  let d;
+  if(hasClaudeAccess() && G.drawMode !== "library" && MP.state && MP.state.settings.aiMode === "both"){
+    d = await nextAIDrawing();
+  } else {
+    d = pickDoodle();
+  }
+  if(MP.aiDrawCancel || !MP.state || MP.state.turnToken !== turnToken) return;
+  mpSend({ t: "aiReady", word: d.label, answers: d.answers, improvised: !!d.improvised, turnToken });
+
+  // Stream doodle strokes live to the shared canvas
+  await new Promise(r => setTimeout(r, 250));
+  for(const rawStroke of d.strokes){
+    if(MP.aiDrawCancel || !MP.state || MP.state.phase !== "playing" || MP.state.turnToken !== turnToken) return;
+    if(!rawStroke || !rawStroke.length) continue;
+    const pts = rawStroke.map(mapDoodleToMP);
+    const st = { color: "#1c1c30", size: 5, eraser: false, pts: [pts[0]] };
+    MP.activeStroke = st;
+    redrawMPCanvas();
+    mpSend({ t: "strokeStart", stroke: st });
+    for(let i = 1; i < pts.length; i++){
+      if(MP.aiDrawCancel || !MP.state || MP.state.phase !== "playing" || MP.state.turnToken !== turnToken) return;
+      const prev = pts[i-1], cur = pts[i];
+      const segLen = Math.hypot((cur[0]-prev[0])*720, (cur[1]-prev[1])*540);
+      const steps = Math.max(1, Math.ceil(segLen / 18));
+      for(let k = 1; k <= steps; k++){
+        if(MP.aiDrawCancel || !MP.state || MP.state.phase !== "playing" || MP.state.turnToken !== turnToken) return;
+        const t = k / steps;
+        const p = [prev[0] + (cur[0]-prev[0])*t, prev[1] + (cur[1]-prev[1])*t];
+        st.pts.push(p);
+        redrawMPCanvas();
+        mpSend({ t: "strokePts", pts: [p] });
+        const speed = Math.max(0.06, G.drawSpeed || 0.15);
+        await new Promise(r => setTimeout(r, Math.min(70, Math.max(12, Math.round(14 / speed / 3)))));
+      }
+    }
+    MP.strokes.push(st);
+    MP.activeStroke = null;
+    redrawMPCanvas();
+    mpSend({ t: "strokeEnd" });
+    await new Promise(r => setTimeout(r, 90));
+  }
+}
+
+/* --- Render incoming multiplayer state --- */
+function renderMPState(s){
+  MP.state = s;
+  if(s.now) MP.clockOffset = Date.now() - s.now;
+  const isHost = s.hostId === MP.pid;
+
+  if(s.phase === "lobby"){
+    stopMPVoice(); stopHostAI(); cancelAnimationFrame(MP.timerRAF);
+    showMPScreen("lobby");
+    $("mpLobbyCode").textContent = s.code;
+    updateMPLinks();
+    $("mpPlayerCount").textContent = s.players.length;
+    const list = $("mpLobbyPlayers"); list.innerHTML = "";
+    s.players.forEach(p=>{
+      const row = document.createElement("div");
+      row.className = "playerrow" + (p.id===MP.pid?" me":"") + (p.isAI?" ai":"") + (!p.connected?" off":"");
+      const left = document.createElement("div");
+      left.style.display = "flex"; left.style.alignItems = "center"; left.style.gap = "8px";
+      const dot = document.createElement("span");
+      dot.className = "dot"; dot.style.background = p.isAI ? "var(--ai)" : (p.connected ? "var(--good)" : "var(--muted)");
+      const nm = document.createElement("strong"); nm.textContent = p.name + (p.id===MP.pid ? " (you)" : "");
+      left.appendChild(dot); left.appendChild(nm);
+      if(p.id === s.hostId){ const b=document.createElement("span"); b.className="pbadge host"; b.textContent="👑 Host"; left.appendChild(b); }
+      if(p.isAI){ const b=document.createElement("span"); b.className="pbadge ai"; b.textContent="🤖 AI"; left.appendChild(b); }
+      row.appendChild(left);
+      if(isHost && !p.isAI && p.id !== MP.pid){
+        const rm = document.createElement("button"); rm.className="btn small ghost"; rm.textContent="×"; rm.title="Remove player";
+        rm.addEventListener("click", ()=> mpSend({ t:"removePlayer", id:p.id }));
+        row.appendChild(rm);
+      }
+      list.appendChild(row);
+    });
+
+    $("mpRounds").value = String(s.settings.roundsPerPlayer);
+    $("mpSecs").value = String(s.settings.secs);
+    $("mpDiff").value = s.settings.diff;
+    $("mpAiMode").value = s.settings.aiMode;
+    ["mpRounds","mpSecs","mpDiff","mpAiMode"].forEach(id=> $(id).disabled = !isHost);
+    $("mpSettingsRole").textContent = isHost ? "(you control these)" : "(host controls these)";
+
+    const needKey = isHost && s.settings.aiMode === "both";
+    $("mpHostKeyBox").classList.toggle("hidden", !needKey);
+    if(needKey){
+      $("mpApiKey").value = $("apiKey").value;
+      const sel = $("model");
+      $("mpModelLabel").textContent = (sel.options[sel.selectedIndex] && sel.options[sel.selectedIndex].textContent) || sel.value;
+    }
+
+    const activeCount = s.players.filter(p => p.isAI || p.connected).length;
+    $("mpStartBtn").classList.toggle("hidden", !isHost);
+    $("mpStartBtn").disabled = activeCount < 2;
+    $("mpLobbyNote").textContent = isHost
+      ? (activeCount < 2 ? "Invite at least 1 friend — or turn on Claude AI — to start." : "Ready to start with " + activeCount + " players!")
+      : "Waiting for the host to start the game…";
+    MP.lastPhase = "lobby";
+    return;
+  }
+
+  if(s.phase === "gameover"){
+    stopMPVoice(); stopHostAI(); cancelAnimationFrame(MP.timerRAF);
+    showMPScreen("over");
+    const sorted = s.players.slice().sort((a,b) => b.score - a.score);
+    const top = sorted[0];
+    const tied = top && sorted.filter(p => p.score === top.score).length > 1;
+    $("mpWinnerTitle").textContent = !top ? "Game over!" : tied ? "🤝 It’s a tie at " + top.score + " pts!" : ("🏆 " + top.name + " wins!");
+    const pod = $("mpPodium"); pod.innerHTML = "";
+    const medals = ["🥇","🥈","🥉"];
+    sorted.forEach((p, idx)=>{
+      const r = document.createElement("div");
+      r.className = "podium-row" + (idx===0?" first":"");
+      r.innerHTML = '<span>' + (medals[idx] || ("#"+(idx+1))) + ' ' + p.name.replace(/</g,"&lt;") + (p.id===MP.pid?" (you)":"") + '</span><span style="color:var(--you)">' + p.score + ' pts</span>';
+      pod.appendChild(r);
+    });
+    $("mpPlayAgainBtn").classList.toggle("hidden", !isHost);
+    $("mpBackLobbyBtn").classList.toggle("hidden", !isHost);
+    $("mpOverHint").textContent = isHost ? "Start another match or head back to the lobby to change settings." : "Waiting for the host to start a rematch…";
+    if(MP.lastPhase !== "gameover") sndGood();
+    MP.lastPhase = "gameover";
+    return;
+  }
+
+  // Playing / waiting_ai / reveal
+  showMPScreen("stage");
+  setTimeout(fitMPCanvas, 0);
+
+  // Score strip
+  const strip = $("mpScoreStrip"); strip.innerHTML = "";
+  s.players.forEach(p=>{
+    const chip = document.createElement("div");
+    chip.className = "spchip" + (p.id===s.drawerId?" drawing":"") + (p.guessed?" guessed":"") + (p.isAI?" ai":"") + (!p.connected?" off":"");
+    const icon = p.id===s.drawerId ? "✏️ " : p.guessed ? "✓ " : p.isAI ? "🤖 " : "";
+    chip.innerHTML = '<span>' + icon + p.name.replace(/</g,"&lt;") + '</span><span class="pts">' + p.score + '</span>';
+    strip.appendChild(chip);
+  });
+
+  const isDrawer = s.drawerId === MP.pid && !s.drawerIsAI;
+  const iGuessed = s.guessedIds.includes(MP.pid);
+  $("mpTurnCounter").textContent = "Turn " + (s.turnIndex + 1) + " / " + Math.max(1, s.totalTurns);
+
+  if(s.phase === "waiting_ai"){
+    $("mpRoleHeading").textContent = "🤖 Claude AI is picking a word…";
+  } else if(s.phase === "choosing"){
+    $("mpRoleHeading").textContent = isDrawer ? "🎨 Pick your word!" : ("🤔 " + s.drawerName + " is choosing a word…");
+  } else if(s.phase === "reveal"){
+    $("mpRoleHeading").textContent = "✨ Round complete!";
+  } else if(isDrawer){
+    $("mpRoleHeading").textContent = "🎨 Your turn to draw!";
+  } else if(s.drawerIsAI){
+    $("mpRoleHeading").textContent = "🤖 Claude AI is drawing — guess it!";
+  } else {
+    $("mpRoleHeading").textContent = "👀 " + s.drawerName + " is drawing — guess it!";
+  }
+
+  // 3-word choice overlay for drawer during 'choosing' phase
+  const showChoices = s.phase === "choosing" && isDrawer && Array.isArray(s.choices) && s.choices.length > 0;
+  $("mpChoiceOverlay").classList.toggle("hidden", !showChoices);
+  if(showChoices){
+    const cards = $("mpChoiceCards"); cards.innerHTML = "";
+    s.choices.forEach((c, idx)=>{
+      const btn = document.createElement("button");
+      btn.type = "button"; btn.className = "choice-btn";
+      btn.innerHTML = '<span class="cw">' + c.word.toUpperCase().replace(/</g,"&lt;") + '</span><span class="cd">' + (c.diff || "") + '</span>';
+      btn.addEventListener("click", ()=> mpSend({ t: "pickWord", index: idx }));
+      cards.appendChild(btn);
+    });
+  }
+
+  // Word bar
+  const wb = $("mpWordBar");
+  wb.classList.toggle("drawer", isDrawer);
+  if(s.phase === "choosing"){
+    $("mpWordLbl").textContent = isDrawer ? "CHOOSE YOUR WORD BELOW" : "GET READY";
+    $("mpSecretWord").classList.add("hidden");
+    $("mpBlanks").classList.remove("hidden");
+    $("mpBlanks").textContent = isDrawer ? "3 choices ready" : (s.drawerName + " is picking…");
+    $("mpWordMeta").textContent = "";
+  } else if(s.phase === "reveal" && s.secretWord){
+    $("mpWordLbl").textContent = "THE WORD WAS";
+    $("mpSecretWord").textContent = s.secretWord.toUpperCase();
+    $("mpSecretWord").classList.remove("hidden");
+    $("mpBlanks").classList.add("hidden");
+    $("mpWordMeta").textContent = "Next turn starting shortly…";
+  } else if(isDrawer && s.secretWord){
+    $("mpWordLbl").textContent = "DRAW THIS — DON’T WRITE LETTERS!";
+    $("mpSecretWord").textContent = s.secretWord.toUpperCase();
+    $("mpSecretWord").classList.remove("hidden");
+    $("mpBlanks").classList.add("hidden");
+    $("mpWordMeta").textContent = s.wordDiff ? ("difficulty: " + s.wordDiff) : "";
+  } else if(iGuessed && s.secretWord){
+    $("mpWordLbl").textContent = "YOU GUESSED IT!";
+    $("mpSecretWord").textContent = s.secretWord.toUpperCase();
+    $("mpSecretWord").classList.remove("hidden");
+    $("mpBlanks").classList.add("hidden");
+    $("mpWordMeta").textContent = "Waiting for everyone else…";
+  } else {
+    $("mpWordLbl").textContent = s.phase === "waiting_ai" ? "GET READY" : "GUESS THE WORD";
+    $("mpSecretWord").classList.add("hidden");
+    $("mpBlanks").classList.remove("hidden");
+    $("mpBlanks").textContent = s.maskedWord ? s.maskedWord.replace(/ /g, "   ") : "…";
+    const letters = (s.maskedWord || "").replace(/[^_]/g, "").length;
+    $("mpWordMeta").textContent = letters ? (letters + " letters" + (s.wordDiff ? " · " + s.wordDiff : "")) : "";
+  }
+
+  // Canvas & toolbar permissions
+  const drawAllowed = canILocalDraw();
+  MP.canvas.classList.toggle("can-draw", drawAllowed);
+  $("mpDrawToolbar").classList.toggle("hidden", !drawAllowed);
+  if(!drawAllowed) finishMPStroke();
+
+  // Guess input & voice permissions
+  const guessAllowed = canIGuess();
+  $("mpGuessInput").disabled = !guessAllowed;
+  $("mpGuessSubmit").disabled = !guessAllowed;
+  $("mpGuessInput").placeholder = isDrawer ? "You’re drawing!" : iGuessed ? "You nailed it! Waiting…" : s.phase === "choosing" ? "Choosing word…" : s.phase !== "playing" ? "Next turn soon…" : "Type your guess…";
+  $("mpVoiceBtn").disabled = !SR || !guessAllowed;
+  if(guessAllowed){ if(MP.voiceOn) startMPVoice(); } else { stopMPVoice(); }
+
+  // Skip button for drawer or host
+  $("mpSkipBtn").classList.toggle("hidden", !((isDrawer || isHost) && (s.phase === "playing" || s.phase === "waiting_ai" || s.phase === "choosing")));
+
+  // Handle turn transitions
+  if(s.turnToken !== MP.lastTurnToken){
+    MP.lastTurnToken = s.turnToken;
+    stopHostAI();
+    setMPEraser(false);
+  }
+  if(s.phase === "playing" && MP.lastPhase !== "playing" && guessAllowed){
+    setTimeout(()=> $("mpGuessInput").focus(), 60);
+  }
+  if(s.phase === "playing" || s.phase === "choosing"){
+    startMPTimer();
+    if(s.phase === "playing" && isHost && !s.drawerIsAI && s.settings.aiMode === "both" && !MP.aiGuessTimer){
+      startHostAIGuessing(s.turnToken);
+    }
+  } else {
+    cancelAnimationFrame(MP.timerRAF);
+    if(s.phase === "reveal" && MP.lastPhase === "playing"){
+      stopHostAI();
+      if(s.lastReveal && s.lastReveal.word){
+        flash(s.lastReveal.reason==="all" ? "Everyone got it!" : ("It was “"+s.lastReveal.word+"”"),
+              s.lastReveal.reason==="all" ? "var(--good)" : "var(--muted)");
+      }
+    }
+  }
+  MP.lastPhase = s.phase;
+}
+
+function onMPMessage(m, silentErr){
+  switch(m.t){
+    case "joined":
+      MP.pid = m.pid; MP.token = m.token; MP.code = m.code;
+      MP.lan = m.lan || MP.lan; MP.pub = m.public || MP.pub; MP.tunnel = m.tunnel || MP.tunnel;
+      try{ sessionStorage.setItem("pictionary_mp", JSON.stringify({ code:MP.code, token:MP.token, name:MP.name })); }catch(e){}
+      try{ history.replaceState(null, "", "/" + MP.code); }catch(e){}
+      $("mpFeed").innerHTML = "";
+      updateMPLinks();
+      break;
+    case "links":
+      MP.lan = m.lan || MP.lan; MP.pub = m.public || MP.pub; MP.tunnel = m.tunnel || MP.tunnel;
+      updateMPLinks();
+      break;
+    case "state":
+      renderMPState(m.s);
+      break;
+    case "canvasSync":
+      MP.strokes = Array.isArray(m.strokes) ? m.strokes : [];
+      MP.activeStroke = null;
+      redrawMPCanvas();
+      break;
+    case "strokeStart":
+      if(m.stroke){
+        MP.activeStroke = { color:m.stroke.color, size:m.stroke.size, eraser:!!m.stroke.eraser, pts:(m.stroke.pts||[]).slice() };
+        redrawMPCanvas();
+      }
+      break;
+    case "strokePts":
+      if(MP.activeStroke && Array.isArray(m.pts)){
+        for(const p of m.pts) MP.activeStroke.pts.push(p);
+        redrawMPCanvas();
+      }
+      break;
+    case "strokeEnd":
+      if(MP.activeStroke){
+        MP.strokes.push(MP.activeStroke);
+        MP.activeStroke = null;
+        redrawMPCanvas();
+      }
+      break;
+    case "undo":
+      MP.activeStroke = null; MP.strokes.pop(); redrawMPCanvas();
+      break;
+    case "clear":
+      MP.activeStroke = null; MP.strokes = []; redrawMPCanvas();
+      break;
+    case "feed":
+      addMPFeed(m.kind, m.text);
+      if(m.kind === "hit") sndGood();
+      break;
+    case "aiNeedDrawing":
+      runHostAIDrawing(m.diff, m.turnToken);
+      break;
+    case "kicked":
+      leaveMPRoom();
+      $("mpEntryErr").textContent = "You were removed from the room by the host.";
+      break;
+    case "error":
+      if(MP.code) addMPFeed("sys", "⚠️ " + m.msg);
+      else if(!silentErr) $("mpEntryErr").textContent = m.msg;
+      else { try{ sessionStorage.removeItem("pictionary_mp"); }catch(e){} }
+      break;
+  }
+}
+</script>
+</body>
+</html>

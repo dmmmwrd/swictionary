@@ -1,0 +1,13 @@
+{
+  "name": "swictionary",
+  "version": "1.0.0",
+  "description": "Swictionary — online multiplayer party Pictionary & Solo vs. Claude with on-screen canvas and optional camera.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

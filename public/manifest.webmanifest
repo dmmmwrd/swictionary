@@ -1,0 +1,15 @@
+{
+  "name": "Swictionary",
+  "short_name": "Swictionary",
+  "description": "Draw on screen or camera. Play online party Pictionary with friends or solo vs. Claude.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f0f1a",
+  "theme_color": "#0f0f1a",
+  "icons": [
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

@@ -1,0 +1,24 @@
+# Render.com blueprint for Swictionary. In Render: New + > Blueprint > pick this repo. Free plan.
+services:
+  - type: web
+    name: swictionary
+    rootDir: .
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /info
+    envVars:
+      - key: SWICTIONARY_NO_TUNNEL
+        value: "1"
+      - key: SWICTIONARY_HOSTED
+        value: "1"
+      - key: TIP_URL
+        value: "https://ko-fi.com/drewmast"
+      - key: BUG_KEY
+        generateValue: true
+      # Optional: set these in Render > Environment if you want server-backed Claude AI without players pasting a key:
+      # - key: ANTHROPIC_API_KEY
+      #   sync: false
+      # - key: AI_PASSCODE
+      #   sync: false
