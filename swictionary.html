@@ -765,10 +765,20 @@
           <label class="fld hidden" id="mpPasscodeWrap" style="margin-bottom:8px">Server AI passcode
             <input id="mpAiPasscode" type="password" placeholder="Enter passcode to unlock Server AI" autocomplete="off" />
           </label>
-          <label class="fld">Host’s Anthropic API key (optional if Server AI is enabled)
-            <input id="mpApiKey" type="password" placeholder="sk-ant-… (stays only in your browser)" autocomplete="off" spellcheck="false" />
-          </label>
-          <p class="note" style="margin:6px 0 0">Model: uses your selected model from Solo setup (<span id="mpModelLabel"></span>). Guests never need a key.</p>
+          <div class="keyrow">
+            <label class="fld">Host’s Anthropic API key (optional if Server AI is enabled)
+              <input id="mpApiKey" type="password" placeholder="sk-ant-… (stays only in your browser)" autocomplete="off" spellcheck="false" />
+            </label>
+            <button class="btn small" id="mpTestKeyBtn" type="button">🔑 Test key</button>
+          </div>
+          <div class="row" style="margin-top:8px; align-items:center; justify-content:space-between">
+            <label class="checkrow"><input type="checkbox" id="mpRememberKeyChk" /> Remember API key on this device</label>
+            <label class="fld" style="min-width:170px; flex-direction:row; align-items:center; gap:6px">Model
+              <select id="mpModel" style="padding:6px 8px; font-size:12.5px"></select>
+            </label>
+          </div>
+          <p class="note" id="mpKeyStatus" style="margin:6px 0 0; min-height:16px; font-weight:bold"></p>
+          <p class="note" style="margin:4px 0 0">Your key stays only in your browser (<span id="mpModelLabel"></span>). Guests never need a key.</p>
         </div>
         <div class="scoring-box" id="mpScoringBox"></div>
       </div>
@@ -2421,23 +2431,33 @@ $("apiKey").addEventListener("input", ()=>{
   $("setupHint").textContent = hasClaudeAccess() ? "" : "No key → AI-draws-only practice mode, library drawings only.";
 });
 
-// Optional "Remember API key on this device"
+// Optional "Remember API key on this device" (synced between Solo & Online Lobby)
 (function initRememberKey(){
   try{
     const saved = localStorage.getItem("swictionary_api_key");
-    if(saved){ $("apiKey").value = saved; $("mpApiKey").value = saved; $("rememberKeyChk").checked = true; }
+    if(saved){
+      $("apiKey").value = saved; $("mpApiKey").value = saved;
+      $("rememberKeyChk").checked = true; $("mpRememberKeyChk").checked = true;
+    }
     const savedPin = localStorage.getItem("swictionary_ai_pin");
     if(savedPin){ $("aiPasscode").value = savedPin; $("mpAiPasscode").value = savedPin; }
   }catch(e){}
   const persist = ()=>{
     try{
-      if($("rememberKeyChk").checked && $("apiKey").value.trim()) localStorage.setItem("swictionary_api_key", $("apiKey").value.trim());
+      const key = $("apiKey").value.trim();
+      if($("rememberKeyChk").checked && key) localStorage.setItem("swictionary_api_key", key);
       else localStorage.removeItem("swictionary_api_key");
     }catch(e){}
   };
-  $("rememberKeyChk").addEventListener("change", persist);
-  $("apiKey").addEventListener("input", persist);
-  $("mpApiKey").addEventListener("input", persist);
+  const syncRemember = (checked)=>{
+    $("rememberKeyChk").checked = checked;
+    $("mpRememberKeyChk").checked = checked;
+    persist();
+  };
+  $("rememberKeyChk").addEventListener("change", ()=> syncRemember($("rememberKeyChk").checked));
+  $("mpRememberKeyChk").addEventListener("change", ()=> syncRemember($("mpRememberKeyChk").checked));
+  $("apiKey").addEventListener("input", ()=>{ $("mpApiKey").value = $("apiKey").value; persist(); });
+  $("mpApiKey").addEventListener("input", ()=>{ $("apiKey").value = $("mpApiKey").value; persist(); });
   const syncPin = (src, dst)=>{
     dst.value = src.value;
     try{ if(src.value.trim()) localStorage.setItem("swictionary_ai_pin", src.value.trim()); else localStorage.removeItem("swictionary_ai_pin"); }catch(e){}
@@ -2449,10 +2469,29 @@ $("apiKey").addEventListener("input", ()=>{
 /* ============================================================
    TEST KEY  → verify key and list the models it can access
    ============================================================ */
+function syncMPModelSelect(){
+  const src = $("model"), dst = $("mpModel");
+  if(!src || !dst) return;
+  dst.innerHTML = src.innerHTML;
+  dst.value = src.value;
+  const lbl = $("mpModelLabel");
+  if(lbl) lbl.textContent = (src.options[src.selectedIndex] && src.options[src.selectedIndex].textContent) || src.value;
+}
+$("model").addEventListener("change", syncMPModelSelect);
+$("mpModel").addEventListener("change", ()=>{
+  $("model").value = $("mpModel").value;
+  const lbl = $("mpModelLabel");
+  const src = $("model");
+  if(lbl) lbl.textContent = (src.options[src.selectedIndex] && src.options[src.selectedIndex].textContent) || src.value;
+});
+syncMPModelSelect();
+
 function setKeyStatus(text, kind){
-  const el=$("keyStatus");
-  el.textContent=text;
-  el.style.color = kind==="good"?"var(--good)":kind==="bad"?"var(--bad)":kind==="warn"?"var(--warn)":"var(--muted)";
+  const col = kind==="good"?"var(--good)":kind==="bad"?"var(--bad)":kind==="warn"?"var(--warn)":"var(--muted)";
+  ["keyStatus","mpKeyStatus"].forEach(id=>{
+    const el=$(id); if(!el) return;
+    el.textContent=text; el.style.color=col;
+  });
 }
 function populateModels(models){
   const sel=$("model"), prev=sel.value;
@@ -2465,12 +2504,14 @@ function populateModels(models){
   const ids=models.map(m=>m.id);
   sel.value = ids.includes(prev) ? prev
     : (ids.find(i=>/sonnet/.test(i)) || ids.find(i=>/opus/.test(i)) || ids[0]);
+  syncMPModelSelect();
 }
 async function testKey(){
-  const key=$("apiKey").value.trim();
+  const key=($("apiKey").value || $("mpApiKey").value || "").trim();
   const useServer = !key && typeof MP !== "undefined" && MP.serverAI;
   if(!key && !useServer){ setKeyStatus("Enter your API key first.","bad"); return; }
-  const btn=$("testKeyBtn"); btn.disabled=true;
+  const btns=[$("testKeyBtn"), $("mpTestKeyBtn")].filter(Boolean);
+  btns.forEach(b=> b.disabled=true);
   setKeyStatus(useServer ? "Checking server Claude AI…" : "Checking key with Anthropic…","muted");
   try{
     let res;
@@ -2496,9 +2537,10 @@ async function testKey(){
     setKeyStatus("✓ "+(useServer?"Server AI ready":"Key valid")+" — "+models.length+" model"+(models.length>1?"s":"")+" available. Dropdown updated; pick one.","good");
   }catch(err){
     setKeyStatus("✗ "+err.message+" — likely a network/CORS block or direct browser access disabled for your org.","bad");
-  }finally{ btn.disabled=false; }
+  }finally{ btns.forEach(b=> b.disabled=false); }
 }
 $("testKeyBtn").addEventListener("click", testKey);
+$("mpTestKeyBtn").addEventListener("click", testKey);
 window.addEventListener("resize", ()=>{
   if(!$("panelAI").classList.contains("hidden")){ fitCanvas(); drawUpToLen(sketchDone?sketchTotal:0); }
   if(!$("panelHuman").classList.contains("hidden") && G.inputMode==="canvas"){ fitDrawCanvas(); }
@@ -2571,10 +2613,6 @@ if("serviceWorker" in navigator && location.protocol.startsWith("http")){
     if(e.data === "refreshed" && !MP.code && $("setup").style.display !== "none") location.reload();
   });
 }
-
-// Keep solo API key and MP host API key synced
-$("mpApiKey").addEventListener("input", ()=>{ $("apiKey").value = $("mpApiKey").value; });
-$("apiKey").addEventListener("input", ()=>{ $("mpApiKey").value = $("apiKey").value; });
 
 // Saved name & URL room code detection (/ABCD or ?room=ABCD)
 try{
@@ -3276,8 +3314,8 @@ function renderMPState(s){
     $("mpHostKeyBox").classList.toggle("hidden", !needKey);
     if(needKey){
       $("mpApiKey").value = $("apiKey").value;
-      const sel = $("model");
-      $("mpModelLabel").textContent = (sel.options[sel.selectedIndex] && sel.options[sel.selectedIndex].textContent) || sel.value;
+      $("mpRememberKeyChk").checked = $("rememberKeyChk").checked;
+      syncMPModelSelect();
     }
 
     const active = s.players.filter(p => p.isAI || p.connected);
